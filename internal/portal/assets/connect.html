@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Autoriser un appareil — {{.Name}}</title>
+{{template "brand-head" .}}
+</head>
+<body>
+<main class="card">
+  {{template "brand-header" .}}
+  <h1>Autoriser un appareil</h1>
+  <section id="login-step" hidden>
+    <p>Une application demande un certificat d'appareil pour votre compte. Connectez-vous d'abord avec votre passkey.</p>
+    <button id="login" type="button">Se connecter avec une passkey</button>
+  </section>
+  <section id="approve-step" hidden>
+    <p>Autoriser l'appareil « <strong id="device-name"></strong> » ?</p>
+    <p class="hint" id="verification-hint">Code de vérification : vérifiez que l'application affiche exactement ce code. S'il diffère, refusez.</p>
+    <p class="secret connect-code" id="verification-code" aria-describedby="verification-hint"></p>
+    <h2>Service</h2>
+    <p><code id="audience"></code></p>
+    <h2>Droits demandés</h2>
+    <ul class="keys" id="scope"></ul>
+    <p class="hint">Le certificat est valable 90 jours et reste révocable depuis « Mon compte ».</p>
+    <button id="approve" type="button">Autoriser</button>
+    <button id="deny" type="button" class="secondary">Refuser</button>
+  </section>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+</main>
+<script src="/_huisclos/assets/webauthn.js"></script>
+<script src="/_huisclos/assets/connect.js"></script>
+</body>
+</html>

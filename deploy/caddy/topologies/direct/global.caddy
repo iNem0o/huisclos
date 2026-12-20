@@ -1,0 +1,8 @@
+# Topologie A (direct) : huisclos termine TLS lui-même sur HUISCLOS_HTTPS_PORT.
+# Le port HTTP ne sert qu'à la redirection vers HTTPS et au challenge HTTP-01.
+servers :{$HUISCLOS_HTTPS_PORT} {
+	protocols h1 h2
+}
+servers :{$HUISCLOS_HTTP_PORT} {
+	protocols h1
+}

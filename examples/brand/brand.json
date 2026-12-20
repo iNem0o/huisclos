@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "name": "Atelier Nord — accès",
+  "logo": {
+    "light_theme": "logo.svg",
+    "dark_theme": "logo-dark.svg",
+    "contains_name": false
+  },
+  "favicon": {
+    "svg": "favicon.svg"
+  },
+  "tokens": {
+    "common": {
+      "font-display": "ui-sans-serif, system-ui, sans-serif",
+      "font-body": "ui-sans-serif, system-ui, sans-serif",
+      "radius-sm": "0",
+      "radius-md": "2px",
+      "radius-lg": "4px",
+      "logo-height": "2.25rem"
+    },
+    "light": {
+      "accent": "#0B5563",
+      "accent-hover": "#083F49",
+      "focus": "#0B5563",
+      "selection-bg": "#0B5563"
+    },
+    "dark": {
+      "accent": "#6CC4D1",
+      "accent-hover": "#97D7E0",
+      "focus": "#97D7E0",
+      "selection-bg": "#6CC4D1"
+    }
+  },
+  "css": "extra.css"
+}

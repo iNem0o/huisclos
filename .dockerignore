@@ -1,0 +1,11 @@
+.git
+.artifacts
+dist
+__pycache__
+*.pyc
+*.zip
+.env
+*.key
+*.pem
+*.sqlite*
+node_modules

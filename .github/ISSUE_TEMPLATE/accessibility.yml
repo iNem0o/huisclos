@@ -1,0 +1,82 @@
+{
+  "name": "Accessibilité",
+  "description": "Accessibility · English or French / français ou anglais",
+  "title": "[accessibility] ",
+  "body": [
+    {
+      "type": "markdown",
+      "attributes": {
+        "value": "English and French are welcome. Never post secrets, private links or personal data. For security reports, follow SECURITY.md.\n\nRépondez en français ou en anglais. N’incluez aucun secret, lien privé ou renseignement personnel. Pour un signalement de sécurité, suivez SECURITY.md."
+      }
+    },
+    {
+      "type": "input",
+      "id": "version",
+      "attributes": {
+        "label": "Version ou référence du document",
+        "description": "Version or document reference"
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "context",
+      "attributes": {
+        "label": "Environnement et contexte",
+        "description": "Environment and context, with identifying details removed"
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "steps",
+      "attributes": {
+        "label": "Étapes ou besoin",
+        "description": "Steps to reproduce or the need you want to address"
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "expected",
+      "attributes": {
+        "label": "Résultat attendu et critère de réussite",
+        "description": "Expected result and how to verify it"
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "textarea",
+      "id": "actual",
+      "attributes": {
+        "label": "Résultat observé ou limite actuelle",
+        "description": "Observed result or current limitation"
+      },
+      "validations": {
+        "required": true
+      }
+    },
+    {
+      "type": "checkboxes",
+      "id": "privacy",
+      "attributes": {
+        "label": "Confidentialité",
+        "description": "I confirm this report contains no secrets, private links or personal data.",
+        "options": [
+          {
+            "label": "Aucun secret, lien privé ou renseignement personnel dans ce rapport.",
+            "required": true
+          }
+        ]
+      }
+    }
+  ]
+}

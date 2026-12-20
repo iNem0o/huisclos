@@ -1,0 +1,4 @@
+# HTTP-01 seul : la CA joint http://HUISCLOS_DOMAIN/.well-known/acme-challenge/
+# sur le port 80 public, qui doit atteindre HUISCLOS_HTTP_PORT.
+disable_tlsalpn_challenge
+alt_http_port {$HUISCLOS_HTTP_PORT}

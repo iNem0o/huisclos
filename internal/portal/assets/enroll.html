@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Enrôlement — {{.Name}}</title>
+{{template "brand-head" .}}
+</head>
+<body>
+<main class="card">
+  {{template "brand-header" .}}
+  <h1>Créer votre passkey</h1>
+  <p>Cette invitation vous permet d'enregistrer une passkey pour votre compte. Elle ne fonctionne qu'une seule fois.</p>
+  <label for="name">Nom de la passkey (facultatif)</label>
+  <input id="name" type="text" maxlength="64" autocomplete="off" placeholder="Ex. : ordinateur portable">
+  <button id="enroll" type="button">Créer ma passkey</button>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+</main>
+<script src="/_huisclos/assets/webauthn.js"></script>
+<script src="/_huisclos/assets/enroll.js"></script>
+</body>
+</html>

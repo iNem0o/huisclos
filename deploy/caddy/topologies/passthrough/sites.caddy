@@ -1,0 +1,2 @@
+# Topologie B : mêmes sites que la topologie A ; seule l'écoute change.
+import ../direct/sites.caddy

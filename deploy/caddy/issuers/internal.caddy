@@ -1,0 +1,3 @@
+# Certificat de l'autorité interne `local` de Caddy : réseau privé, recette et
+# tests seulement (les navigateurs ne lui font pas confiance par défaut).
+issuer internal

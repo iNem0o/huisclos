@@ -1,0 +1,10 @@
+# Routes par défaut de l'hôte mTLS supplémentaire (HUISCLOS_MTLS_DOMAIN défini) :
+# la même application, accessible uniquement par certificat client.
+route {
+	import waf 65536
+	access_guard {
+		permission {$HUISCLOS_PERMISSION}
+		accept_client_certs
+	}
+	reverse_proxy {$HUISCLOS_UPSTREAM}
+}

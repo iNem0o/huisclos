@@ -1,0 +1,25 @@
+services:
+  app:
+    image: python:3.14-slim-bookworm@sha256:e60ad028afdcdd14772a3d46decf0eaf616720f9102aeb4397a2045ff6718c3d
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command:
+      - python
+      - -I
+      - -B
+      - -c
+      - |
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        class Page(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type","text/plain; charset=utf-8")
+                self.send_header("Cache-Control","no-store")
+                self.end_headers()
+                self.wfile.write(b"Huisclos - application de recette")
+        ThreadingHTTPServer(("0.0.0.0",8080), Page).serve_forever()

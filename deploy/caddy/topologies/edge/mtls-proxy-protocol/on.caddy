@@ -1,0 +1,11 @@
+# L'edge précède la connexion mTLS relayée d'un en-tête PROXY (caddy-l4 :
+# `proxy { proxy_protocol v2 }`) : huisclos y voit le vrai client. Seules les
+# adresses HUISCLOS_PROXY_PROTOCOL_ALLOW peuvent l'imposer.
+listener_wrappers {
+	proxy_protocol {
+		timeout 5s
+		allow {$HUISCLOS_PROXY_PROTOCOL_ALLOW}
+		fallback_policy reject
+	}
+	tls
+}

@@ -1,0 +1,6 @@
+# Topologie C : le site principal est un backend HTTP, quel que soit l'hôte
+# demandé (le proxy amont fixe Host). Les origines WebAuthn restent
+# https://HUISCLOS_DOMAIN, servies par le proxy.
+http://:{$HUISCLOS_HTTP_PORT} {
+	import ../../site.caddy
+}

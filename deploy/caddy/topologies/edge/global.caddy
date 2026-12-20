@@ -1,0 +1,19 @@
+# Topologie C (edge, cas contraint) : un proxy amont termine TLS pour
+# HUISCLOS_DOMAIN et transmet en HTTP sur HUISCLOS_HTTP_PORT. L'adresse client
+# est lue dans X-Forwarded-For seulement si la connexion vient de
+# HUISCLOS_TRUSTED_PROXIES, de droite à gauche (trusted_proxies_strict).
+# Aucun certificat client ne peut traverser ce proxy : le mTLS passe par
+# l'hôte supplémentaire HUISCLOS_MTLS_DOMAIN, relayé en passthrough jusqu'à
+# HUISCLOS_HTTPS_PORT (mtls-host.caddy).
+auto_https disable_redirects
+servers :{$HUISCLOS_HTTP_PORT} {
+	trusted_proxies static {$HUISCLOS_TRUSTED_PROXIES}
+	trusted_proxies_strict
+	client_ip_headers X-Forwarded-For
+	protocols h1
+}
+# Hôte mTLS : PROXY protocol facultatif (HUISCLOS_EDGE_MTLS_PROXY_PROTOCOL).
+servers :{$HUISCLOS_HTTPS_PORT} {
+	import mtls-proxy-protocol/{$HUISCLOS_EDGE_MTLS_PROXY_PROTOCOL}.caddy
+	protocols h1 h2
+}

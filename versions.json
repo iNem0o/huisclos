@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-12-20",
+  "toolchain": {
+    "go": "1.27.5",
+    "python_minimum": "3.11",
+    "go_linux_amd64_sha256": "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"
+  },
+  "modules": {
+    "github.com/caddyserver/caddy/v2": "v2.11.9",
+    "github.com/corazawaf/coraza-caddy/v2": "v2.7.1",
+    "github.com/corazawaf/coraza/v3": "v3.8.2",
+    "github.com/corazawaf/coraza-coreruleset/crs/v4": "v4.31.0",
+    "github.com/corazawaf/coraza-coreruleset/coraza/v3": "v3.8.2",
+    "golang.org/x/crypto": "v0.62.0",
+    "golang.org/x/net": "v0.65.0",
+    "github.com/klauspost/compress": "v1.21.0",
+    "modernc.org/sqlite": "v1.64.0",
+    "modernc.org/libc": "v1.83.0",
+    "github.com/go-webauthn/webauthn": "v0.18.2",
+    "github.com/go-chi/chi/v5": "v5.5.0",
+    "github.com/smallstep/certificates": "v0.31.0",
+    "go.step.sm/crypto": "v0.96.1",
+    "github.com/go-jose/go-jose/v4": "v4.1.9"
+  },
+  "runtimes": {
+    "sqlite": "3.54.1"
+  },
+  "images": {
+    "go_builder": "golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
+    "python_tooling": "python:3.14-slim-bookworm@sha256:e60ad028afdcdd14772a3d46decf0eaf616720f9102aeb4397a2045ff6718c3d",
+    "docker_cli": "docker:29-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25",
+    "headless_shell": "chromedp/headless-shell:156.0.8078.48@sha256:3da74b0945e4f80f00f0310bcda9f76cee283539ebd200a053a7bebf3de89423",
+    "trivy": "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb",
+    "haproxy": "haproxy:3.2-alpine@sha256:2fc188d946d2feffa623c95713f5c3ef38063fa234a06244781f0719f8a1b01f",
+    "pebble": "ghcr.io/letsencrypt/pebble:2.8.0@sha256:d9080f68f6cb6af8d82134ab26de0aaaf312ac9cba42aecc6d3aede6cb63007b"
+  },
+  "tools": {
+    "govulncheck": {
+      "module": "golang.org/x/vuln",
+      "package": "golang.org/x/vuln/cmd/govulncheck",
+      "version": "v1.11.0"
+    }
+  },
+  "policy": {
+    "allow_floating_build_inputs": false,
+    "automatic_deployment": false,
+    "scanner_max_age_hours": 24,
+    "image_exception_max_days": 90,
+    "images_introduced": []
+  }
+}

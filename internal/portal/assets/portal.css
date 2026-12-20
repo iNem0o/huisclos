@@ -1,0 +1,106 @@
+/* huisclos portal. Colours, fonts, sizes, radii and spacing come from the
+   design tokens (--hc-*) that the server generates in brand.css from the
+   active brand; this file only declares the tokens that a brand
+   cannot change. Mobile first; the account page widens on large screens. */
+:root {
+  --hc-qr-light: #FFFFFF; /* the QR code stays dark on white to remain scannable */
+  --hc-shadow-panel: 0 1px 3px rgba(11, 16, 21, 0.12);
+}
+@media (prefers-color-scheme: dark) { :root { --hc-shadow-panel: none; } }
+
+* { box-sizing: border-box; }
+/* Rules such as label or .device set display; [hidden] must still hide. */
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: var(--hc-space-4);
+  background: var(--hc-bg); color: var(--hc-text);
+  font-family: var(--hc-font-body); font-size: var(--hc-size-md); line-height: var(--hc-line-body); }
+::selection { color: var(--hc-selection-text); background: var(--hc-selection-bg); }
+.card { width: 100%; max-width: var(--hc-card-max); background: var(--hc-surface); border: 1px solid var(--hc-border);
+  border-radius: var(--hc-radius-lg); padding: var(--hc-space-8); box-shadow: var(--hc-shadow-panel); }
+
+.brand { display: flex; align-items: center; gap: var(--hc-space-3); margin: 0 0 var(--hc-space-6); min-height: var(--hc-logo-height); }
+.brand picture { display: block; flex: none; max-width: 100%; }
+.brand-logo { display: block; height: var(--hc-logo-height); width: auto; max-width: 100%; }
+.brand-name { font-family: var(--hc-font-display); font-weight: var(--hc-weight-medium); font-size: var(--hc-size-lg);
+  line-height: var(--hc-line-heading); overflow-wrap: anywhere; }
+
+h1, h2, h3 { font-family: var(--hc-font-display); font-weight: var(--hc-weight-heading); line-height: var(--hc-line-heading); }
+h1 { margin-top: 0; font-size: var(--hc-size-xl); }
+h2 { font-size: var(--hc-size-lg); margin-top: var(--hc-space-6); }
+h3 { font-size: var(--hc-size-md); margin-top: var(--hc-space-5); }
+a { color: var(--hc-accent); text-underline-offset: 0.2em; }
+
+label { display: block; margin: var(--hc-space-4) 0 var(--hc-space-1); color: var(--hc-text-muted);
+  font-size: var(--hc-size-sm); font-weight: var(--hc-weight-medium); }
+input, select, textarea { width: 100%; min-height: var(--hc-control-height); padding: var(--hc-space-2) var(--hc-space-3);
+  border: 1px solid var(--hc-border-strong); border-radius: var(--hc-radius-md);
+  background: var(--hc-surface); color: var(--hc-text); font: inherit; }
+input::placeholder, textarea::placeholder { color: var(--hc-text-muted); opacity: 1; }
+textarea { font-family: var(--hc-font-mono); font-size: var(--hc-size-sm); resize: vertical; }
+input:disabled, select:disabled, textarea:disabled { color: var(--hc-text-disabled); background: var(--hc-surface-raised); }
+input[readonly], textarea[readonly] { background: var(--hc-surface-raised); }
+
+button { margin-top: var(--hc-space-5); width: 100%; min-height: var(--hc-control-height); padding: var(--hc-space-3);
+  border: 1px solid transparent; border-radius: var(--hc-radius-md); background: var(--hc-accent); color: var(--hc-on-accent);
+  font: inherit; font-weight: var(--hc-weight-heading); cursor: pointer; }
+button:hover:not(:disabled) { background: var(--hc-accent-hover); }
+/* Buttons are disabled while a WebAuthn ceremony runs: the state reads as busy. */
+button:disabled { color: var(--hc-text-disabled); background: var(--hc-surface-raised); border-color: var(--hc-border); cursor: progress; }
+button.secondary { background: var(--hc-surface); color: var(--hc-accent); border-color: var(--hc-accent); }
+button.secondary:hover:not(:disabled) { background: var(--hc-surface-raised); }
+button.secondary:disabled { color: var(--hc-text-disabled); background: var(--hc-surface-raised); border-color: var(--hc-border); }
+button.small { width: auto; margin-top: 0; min-height: var(--hc-control-height-compact);
+  padding: var(--hc-space-1) var(--hc-space-3); font-size: var(--hc-size-sm); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible,
+[tabindex="-1"]:focus-visible {
+  outline: var(--hc-focus-width) solid var(--hc-focus); outline-offset: var(--hc-focus-offset); }
+
+.status { min-height: calc(var(--hc-line-body) * 1em); margin-bottom: 0; }
+.status.error { color: var(--hc-danger); }
+.status.error:not(:empty) { margin-bottom: var(--hc-space-4); padding: var(--hc-space-2) var(--hc-space-3); background: var(--hc-danger-soft);
+  border-inline-start: var(--hc-focus-width) solid var(--hc-danger); border-radius: var(--hc-radius-sm); }
+.hint { color: var(--hc-text-muted); font-size: var(--hc-size-sm); }
+.secret { padding: var(--hc-space-3); border: 1px dashed var(--hc-accent); border-radius: var(--hc-radius-md);
+  background: var(--hc-surface-raised); word-break: break-all; font-family: var(--hc-font-mono); font-size: var(--hc-size-sm); }
+/* The administrator warning reuses .secret with role="alert": a notice, not a secret. */
+.secret[role="alert"] { word-break: normal; font-family: inherit; font-size: inherit; color: var(--hc-text);
+  background: var(--hc-warning-soft); border: 1px solid var(--hc-warning); }
+code { font-family: var(--hc-font-mono); font-size: 0.9em; }
+
+.keys { list-style: none; padding: 0; margin: 0; }
+.keys li { display: flex; gap: var(--hc-space-3); align-items: center; justify-content: space-between;
+  padding: var(--hc-space-2) 0; border-bottom: 1px solid var(--hc-border); }
+.keys li span { overflow-wrap: anywhere; }
+
+/* Adaptive layout: mobile first, the account page uses the whole width on
+   larger screens with as many panel columns as fit. */
+.card.wide { max-width: min(110rem, 100%); padding: clamp(var(--hc-space-4), 2.5vw, var(--hc-space-8)); }
+body:has(.card.wide) { place-items: start center; }
+.account-head { display: flex; flex-wrap: wrap; gap: var(--hc-space-4); align-items: flex-start; justify-content: space-between; }
+.account-head h1 { margin-bottom: var(--hc-space-1); }
+.account-head button { margin-top: 0; }
+.panels { display: grid; gap: clamp(var(--hc-space-4), 2vw, var(--hc-space-8));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); align-items: start; }
+.panel { border: 1px solid var(--hc-border); border-radius: var(--hc-radius-lg);
+  padding: clamp(var(--hc-space-3), 1.5vw, var(--hc-space-5)); min-width: 0; }
+.panel h2 { margin-top: 0; }
+.device { display: grid; justify-items: center; gap: var(--hc-space-2); margin-top: var(--hc-space-4); }
+.qr { width: min(18rem, 100%); aspect-ratio: 1; background: var(--hc-qr-light); border: 1px solid var(--hc-border);
+  border-radius: var(--hc-radius-md); padding: var(--hc-space-1); }
+.qr svg { width: 100%; height: 100%; display: block; }
+@media (min-width: 64rem) { .panels .panel:first-child { grid-row: span 2; } }
+
+.connect-code { text-align: center; font-size: var(--hc-size-xl); letter-spacing: 0.2em; }
+
+@media (forced-colors: active) {
+  .card, .panel, button, input, select, textarea { border: 1px solid CanvasText; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible,
+  [tabindex="-1"]:focus-visible { outline: 2px solid Highlight; }
+  .qr { forced-color-adjust: none; }
+}
+
+/* No animation is used; this also neutralises any motion an operator
+   stylesheet might add for people who ask the system for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

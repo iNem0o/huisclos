@@ -1,0 +1,29 @@
+# Topologie B (passthrough) : un relais TCP (SNI) transmet la connexion TLS
+# intacte et la précède d'un en-tête PROXY protocol (v1 ou v2). huisclos
+# termine TLS comme en topologie A et lit l'adresse du vrai client dans
+# l'en-tête. Seules les adresses HUISCLOS_PROXY_PROTOCOL_ALLOW (CIDR) peuvent
+# l'imposer ; un en-tête venu d'ailleurs fait refuser la connexion
+# (fallback_policy reject). Une connexion sans en-tête garde son adresse TCP.
+servers :{$HUISCLOS_HTTPS_PORT} {
+	listener_wrappers {
+		proxy_protocol {
+			timeout 5s
+			allow {$HUISCLOS_PROXY_PROTOCOL_ALLOW}
+			fallback_policy reject
+		}
+		tls
+	}
+	protocols h1 h2
+}
+# Le port HTTP (redirection, HTTP-01) accepte le même en-tête si le relais
+# le transmet aussi en TCP ; sans en-tête, l'adresse TCP est conservée.
+servers :{$HUISCLOS_HTTP_PORT} {
+	listener_wrappers {
+		proxy_protocol {
+			timeout 5s
+			allow {$HUISCLOS_PROXY_PROTOCOL_ALLOW}
+			fallback_policy reject
+		}
+	}
+	protocols h1
+}

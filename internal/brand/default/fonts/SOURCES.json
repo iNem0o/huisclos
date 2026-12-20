@@ -1,0 +1,65 @@
+{
+  "note": "Fichiers repris tels quels, sans aucune modification. IBM Plex : WOFF2 statiques officiels « split Latin1 » publiés par IBM (couverture complète du français : accents, œ, guillemets, tirets, points de suspension, €), une graisse par fichier ; seules les graisses utilisées par le portail sont embarquées (texte 400, libellés 500, boutons 600 ; code 400). Space Grotesk : WOFF2 variable du brand kit huisclos 1.0.0. Licence SIL OFL 1.1 ; IBM Plex porte le Reserved Font Name \"Plex\" : ne pas sous-échantillonner, instancier ni modifier ces fichiers sans renommer la famille.",
+  "retrieved_on": "2026-11-22",
+  "fonts": [
+    {
+      "file": "IBMPlexSans-Regular-Latin1.woff2",
+      "sha256": "b5ad7bd39f996144915f0ad9849a90183b27d8c28ad97ed98af5b1bebc51f6b1",
+      "source": "https://github.com/IBM/plex/releases/download/%40ibm/plex-sans%401.1.0/ibm-plex-sans.zip",
+      "path_in_archive": "ibm-plex-sans/fonts/split/woff2/IBMPlexSans-Regular-Latin1.woff2",
+      "license": "SIL Open Font License 1.1",
+      "license_file": "LICENSE-IBMPlexSans.txt"
+    },
+    {
+      "file": "IBMPlexSans-Medium-Latin1.woff2",
+      "sha256": "b5610af04d0d4b5a14a621d96d974b993e945a065db1a8861918f69ef9321934",
+      "source": "https://github.com/IBM/plex/releases/download/%40ibm/plex-sans%401.1.0/ibm-plex-sans.zip",
+      "path_in_archive": "ibm-plex-sans/fonts/split/woff2/IBMPlexSans-Medium-Latin1.woff2",
+      "license": "SIL Open Font License 1.1",
+      "license_file": "LICENSE-IBMPlexSans.txt"
+    },
+    {
+      "file": "IBMPlexSans-SemiBold-Latin1.woff2",
+      "sha256": "fff0ab3a88b0b4aa0b693e4f0201359a15183b08e3fa5696d1918d8f0ade8ad5",
+      "source": "https://github.com/IBM/plex/releases/download/%40ibm/plex-sans%401.1.0/ibm-plex-sans.zip",
+      "path_in_archive": "ibm-plex-sans/fonts/split/woff2/IBMPlexSans-SemiBold-Latin1.woff2",
+      "license": "SIL Open Font License 1.1",
+      "license_file": "LICENSE-IBMPlexSans.txt"
+    },
+    {
+      "file": "IBMPlexMono-Regular-Latin1.woff2",
+      "sha256": "10d3c7fa7eaf48e78db24f317b64f008a75e00f63a68bb3c2afc6ef51e58674f",
+      "source": "https://github.com/IBM/plex/releases/download/%40ibm/plex-mono%401.1.0/ibm-plex-mono.zip",
+      "path_in_archive": "ibm-plex-mono/fonts/split/woff2/IBMPlexMono-Regular-Latin1.woff2",
+      "license": "SIL Open Font License 1.1",
+      "license_file": "LICENSE-IBMPlexMono.txt"
+    },
+    {
+      "file": "SpaceGrotesk-Variable.woff2",
+      "sha256": "e465504344b4d365d23a893e34cdd8331b48924d41f5d4d04f34621bc851fbdd",
+      "converted_from": {
+        "repository_path": "google/fonts ofl/spacegrotesk/SpaceGrotesk[wght].ttf",
+        "git_blob_sha": "a1b2e6c26093066510a31147e7aec9abdc8d6c5e",
+        "sha256": "acad6de1fc93436f5c0f1f4137751ef04f1aea3063e7036535970ffcfbd79f72"
+      },
+      "license": "SIL Open Font License 1.1",
+      "license_file": "LICENSE-SpaceGrotesk.txt"
+    }
+  ],
+  "archives": [
+    {
+      "release": "@ibm/plex-sans@1.1.0",
+      "url": "https://github.com/IBM/plex/releases/download/%40ibm/plex-sans%401.1.0/ibm-plex-sans.zip",
+      "sha256": "fb365d910566e6d199cc2c15579a7dd9a267128e18431a394ed81f1970c69200",
+      "license_sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
+      "cross_check": "Fichiers identiques octet par octet dans le paquet npm @ibm/plex-sans@1.1.0 (intégrité registre sha512-WPgvO6Yfj2w5YbhyAr1tv95RUz4LRJlqN+CmYvBglabXteufP1D1E9BABMde+ZIKdRbFJDoKF5eQzfhpnbgZcQ==)"
+    },
+    {
+      "release": "@ibm/plex-mono@1.1.0",
+      "url": "https://github.com/IBM/plex/releases/download/%40ibm/plex-mono%401.1.0/ibm-plex-mono.zip",
+      "sha256": "4bfc936d0e1fd19db6327a3786eabdbc3dc0d464500576f6458f6706df68d26c",
+      "license_sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
+      "cross_check": "Fichier identique octet par octet dans le paquet npm @ibm/plex-mono@1.1.0 (intégrité registre sha512-hpsdRxR3BRJkC6wGM4MZcUFD6C8M+mmK76RtAy/hlsfPro9FzpXVdIWC+G3jeQOXof109dxlUvmeKxpeKUG68A==)"
+    }
+  ]
+}

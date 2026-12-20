@@ -1,0 +1,98 @@
+# huisclos — recette Compose paramétrée.
+#
+#   docker compose -p <instance> --env-file <instance>.env -f deploy/compose.yaml [-f override] …
+#
+# Toute la configuration d'instance vient du fichier d'environnement (modèle :
+# .env.example). Les valeurs par défaut sont ici, une seule fois ; le
+# Caddyfile (caddy/) n'en contient aucune. L'application protégée n'est pas
+# décrite ici : l'ajouter par un fichier override sur le même réseau.
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  gateway:
+    <<: *hardening
+    image: ${HUISCLOS_IMAGE:?image huisclos épinglée par digest (registre/huisclos@sha256:…)}
+    restart: unless-stopped
+    environment:
+      # Topologie d'exposition : direct | passthrough | edge.
+      HUISCLOS_TOPOLOGY: ${HUISCLOS_TOPOLOGY:-direct}
+      # Domaine public : adresse du site, RP ID et origine WebAuthn.
+      HUISCLOS_DOMAIN: ${HUISCLOS_DOMAIN:?domaine public de l instance}
+      HUISCLOS_EXTRA_DOMAINS: ${HUISCLOS_EXTRA_DOMAINS:-}
+      HUISCLOS_RP_ID: ${HUISCLOS_RP_ID:-${HUISCLOS_DOMAIN}}
+      HUISCLOS_RP_ORIGINS: ${HUISCLOS_RP_ORIGINS:-https://${HUISCLOS_DOMAIN}}
+      HUISCLOS_RP_DISPLAY_NAME: ${HUISCLOS_RP_DISPLAY_NAME:-huisclos}
+      HUISCLOS_CLIENT_CA_NAME: ${HUISCLOS_CLIENT_CA_NAME:-huisclos clients}
+      # Ports d'écoute dans le conteneur.
+      HUISCLOS_HTTP_PORT: ${HUISCLOS_HTTP_PORT:-80}
+      HUISCLOS_HTTPS_PORT: ${HUISCLOS_HTTPS_PORT:-443}
+      # Certificats serveur : acme | internal ; challenge : tls-alpn | http | both.
+      HUISCLOS_TLS_ISSUER: ${HUISCLOS_TLS_ISSUER:-acme}
+      HUISCLOS_ACME_CA: ${HUISCLOS_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      HUISCLOS_ACME_CHALLENGE: ${HUISCLOS_ACME_CHALLENGE:-tls-alpn}
+      # Dérivées (ne pas définir) : la ligne disparaît si la source est vide.
+      HUISCLOS_OPT_ACME_EMAIL: ${HUISCLOS_ACME_EMAIL:+email ${HUISCLOS_ACME_EMAIL}}
+      HUISCLOS_OPT_ACME_TRUSTED_ROOTS: ${HUISCLOS_ACME_CA_ROOT:+trusted_roots ${HUISCLOS_ACME_CA_ROOT}}
+      # Topologie B : CIDR des relais autorisés à envoyer l'en-tête PROXY.
+      # Topologie C : CIDR du proxy qui termine TLS (X-Forwarded-For).
+      # Sentinelles : la topologie qui en a besoin refuse de charger sans elles.
+      HUISCLOS_PROXY_PROTOCOL_ALLOW: ${HUISCLOS_PROXY_PROTOCOL_ALLOW:-HUISCLOS_PROXY_PROTOCOL_ALLOW-manquant}
+      HUISCLOS_TRUSTED_PROXIES: ${HUISCLOS_TRUSTED_PROXIES:-HUISCLOS_TRUSTED_PROXIES-manquant}
+      # Topologie C : l'edge envoie-t-il l'en-tête PROXY sur l'hôte mTLS ? off | on.
+      HUISCLOS_EDGE_MTLS_PROXY_PROTOCOL: ${HUISCLOS_EDGE_MTLS_PROXY_PROTOCOL:-off}
+      # Hôte mTLS supplémentaire, créé seulement si HUISCLOS_MTLS_DOMAIN est défini.
+      HUISCLOS_MTLS_DOMAIN: ${HUISCLOS_MTLS_DOMAIN:-}
+      HUISCLOS_OPT_MTLS_HOST: ${HUISCLOS_MTLS_DOMAIN:+import mtls-host.caddy}
+      # Routes par défaut (deploy/routes) : amont et triplet de permission.
+      HUISCLOS_UPSTREAM: ${HUISCLOS_UPSTREAM:-}
+      HUISCLOS_PERMISSION: ${HUISCLOS_PERMISSION:-}
+      HUISCLOS_LOG_LEVEL: ${HUISCLOS_LOG_LEVEL:-INFO}
+      # Base active (sous /data/state). Une restauration écrit toujours un
+      # fichier neuf : ./huisclos restore y pointe ensuite ce réglage.
+      HUISCLOS_DATABASE: ${HUISCLOS_DATABASE:-/data/state/access.db}
+      # Identité visuelle : brand_dir activé si HUISCLOS_BRAND_DIR est défini.
+      HUISCLOS_OPT_BRAND_DIR: ${HUISCLOS_BRAND_DIR:+brand_dir /etc/huisclos/brand}
+    ports:
+      - ${HUISCLOS_PUBLISH_HTTP:-80}:${HUISCLOS_HTTP_PORT:-80}
+      - ${HUISCLOS_PUBLISH_HTTPS:-443}:${HUISCLOS_HTTPS_PORT:-443}
+    volumes:
+      # Volume privé (UID 65532) : base, sauvegardes, clé HMAC, stockage Caddy
+      # (clés des autorités pki, certificats ACME). Nom de volume ou chemin.
+      - ${HUISCLOS_DATA:-data}:/data
+      - ./caddy:/etc/caddy:ro
+      - ${HUISCLOS_ROUTES_DIR:-./routes}:/etc/huisclos/routes:ro
+      - ${HUISCLOS_SITES_DIR:-./sites}:/etc/huisclos/sites:ro
+      - ${HUISCLOS_WAF_DIR:-./waf}:/etc/huisclos/waf:ro
+      # Marque d'opérateur ; ./brand (vide) n'est pas lu sans HUISCLOS_BRAND_DIR.
+      - ${HUISCLOS_BRAND_DIR:-./brand}:/etc/huisclos/brand:ro
+    tmpfs:
+      # /tmp porte les corps inspectés au-delà de 64 Kio : au moins deux fois
+      # la plus grande limite WAF des routes.
+      - /tmp:rw,noexec,nosuid,uid=65532,gid=65532,mode=0700,size=${HUISCLOS_TMP_SIZE:-64m}
+      - /config:rw,noexec,nosuid,uid=65532,gid=65532,size=16m
+    healthcheck:
+      test: [CMD, /accessctl, --socket, /data/state/admin.sock, status]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  # Plan de contrôle hors ligne et en ligne (socket Unix) : jamais de réseau.
+  #   … run --rm control db init --db /data/state/access.db
+  #   … exec gateway /accessctl --socket /data/state/admin.sock status
+  control:
+    <<: *hardening
+    profiles: [tools]
+    image: ${HUISCLOS_IMAGE:?image huisclos épinglée par digest}
+    entrypoint: [/accessctl]
+    command: [--help]
+    network_mode: none
+    volumes:
+      - ${HUISCLOS_DATA:-data}:/data
+
+volumes:
+  data:
+    name: ${HUISCLOS_DATA_VOLUME_NAME:-huisclos-data}

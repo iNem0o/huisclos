@@ -1,0 +1,77 @@
+# huisclos — recette de déploiement paramétrée.
+#
+# Aucune valeur d'instance n'est écrite ici : tout vient de l'environnement,
+# rendu par deploy/compose.yaml à partir du fichier .env de l'instance (les
+# valeurs par défaut vivent dans compose.yaml, pas ici). La topologie
+# d'exposition choisit les fragments importés :
+#   HUISCLOS_TOPOLOGY=direct       huisclos termine TLS sur un domaine unique
+#   HUISCLOS_TOPOLOGY=passthrough  idem, derrière un relais TLS + PROXY protocol
+#   HUISCLOS_TOPOLOGY=edge         backend HTTP derrière un proxy qui termine TLS
+#
+# Points d'inclusion de l'opérateur (montés en lecture seule) :
+#   /etc/huisclos/routes/site.caddy  routes protégées du site principal
+#   /etc/huisclos/routes/mtls.caddy  routes de l'hôte mTLS supplémentaire
+#   /etc/huisclos/sites/*.caddy      sites supplémentaires (facultatif)
+#   /etc/huisclos/waf/*.conf         directives Coraza ajoutées après le CRS
+{
+	admin off
+	persist_config off
+	storage file_system /data/caddy
+	skip_install_trust
+	http_port {$HUISCLOS_HTTP_PORT}
+	https_port {$HUISCLOS_HTTPS_PORT}
+	order coraza_waf first
+	log default {
+		level {$HUISCLOS_LOG_LEVEL}
+		exclude http.handlers.waf http.log.error
+	}
+	pki {
+		ca huisclos_clients {
+			name "{$HUISCLOS_CLIENT_CA_NAME}"
+			intermediate_lifetime 8760h
+		}
+	}
+	access_control {
+		rp_id {$HUISCLOS_RP_ID}
+		rp_display_name "{$HUISCLOS_RP_DISPLAY_NAME}"
+		rp_origins {$HUISCLOS_RP_ORIGINS}
+		database {$HUISCLOS_DATABASE}
+		admin_socket /data/state/admin.sock
+		webhook_key_file /data/state/webhook.key
+		client_ca huisclos_clients
+		# Identité visuelle : `brand_dir /etc/huisclos/brand` si
+		# HUISCLOS_BRAND_DIR est défini (ligne dérivée par compose.yaml), rien
+		# sinon (marque huisclos intégrée).
+		{$HUISCLOS_OPT_BRAND_DIR}
+	}
+	import topologies/{$HUISCLOS_TOPOLOGY}/global.caddy
+}
+
+# Coraza devant chaque route. {args[0]} : limite de corps inspecté, en octets ;
+# un corps plus grand est refusé (413), jamais transmis partiellement inspecté.
+(waf) {
+	coraza_waf {
+		load_owasp_crs
+		directives `
+			Include @coraza.conf-recommended
+			Include @crs-setup.conf.example
+			Include @owasp_crs/*.conf
+			SecRuleEngine On
+			SecAuditEngine Off
+			SecAuditLog /dev/null
+			SecDebugLogLevel 0
+			SecResponseBodyAccess Off
+			SecRequestBodyLimit {args[0]}
+			SecRequestBodyNoFilesLimit {args[0]}
+			SecRequestBodyInMemoryLimit 65536
+			SecRequestBodyLimitAction Reject
+			Include /etc/huisclos/waf/*.conf
+		`
+	}
+}
+
+import topologies/{$HUISCLOS_TOPOLOGY}/sites.caddy
+# Hôte mTLS supplémentaire : compose.yaml dérive cette ligne en
+# `import mtls-host.caddy` quand HUISCLOS_MTLS_DOMAIN est défini ; vide sinon.
+{$HUISCLOS_OPT_MTLS_HOST}
+import /etc/huisclos/sites/*.caddy

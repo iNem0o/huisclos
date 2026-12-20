@@ -1,0 +1,109 @@
+# Assembled-stack E2E fixture (test only), every route behind Coraza:
+# - http://localhost:8080: portal (localhost relying party), /documents
+#   (demo/read) for sessions, tokens and webhooks, /stream/* (demo/stream)
+#   for WebSocket and SSE with tokens, /uploads/* (demo/upload) with the
+#   large-upload profile (8 MiB inspected, larger rejected); /healthz public;
+# - https://localhost:8443: mTLS, client certificates issued by the
+#   huisclos_clients authority of Caddy's pki app.
+{
+	admin off
+	persist_config off
+	storage file_system /data/caddy
+	skip_install_trust
+	pki {
+		ca huisclos_clients {
+			name "huisclos clients (test)"
+			intermediate_lifetime 8760h
+		}
+	}
+	access_control {
+		rp_id localhost
+		rp_display_name "Browser E2E"
+		rp_origins http://localhost:8080
+		webhook_key_file /data/state/webhook.key
+		client_ca huisclos_clients
+		database {$ACCESS_STATE_DATABASE:/data/state/access.db}
+		admin_socket /data/state/admin.sock
+	}
+	auto_https disable_redirects
+	order coraza_waf first
+	log default {
+		exclude http.handlers.waf http.log.error
+	}
+	servers {
+		protocols h1 h2
+	}
+}
+
+# {args[0]}: inspected request body limit in bytes; larger bodies are
+# rejected (413), never forwarded partially inspected.
+(waf) {
+	coraza_waf {
+		load_owasp_crs
+		directives `
+			Include @coraza.conf-recommended
+			Include @crs-setup.conf.example
+			Include @owasp_crs/*.conf
+			SecRuleEngine On
+			SecAuditEngine Off
+			SecAuditLog /dev/null
+			SecDebugLogLevel 0
+			SecResponseBodyAccess Off
+			SecRequestBodyLimit {args[0]}
+			SecRequestBodyNoFilesLimit {args[0]}
+			SecRequestBodyInMemoryLimit 65536
+			SecRequestBodyLimitAction Reject
+			SecRule ARGS:stage0_block "@streq yes" "id:100001,phase:1,deny,status:403,nolog"
+		`
+	}
+}
+
+http://:8080 {
+	@upload path /uploads/*
+	route @upload {
+		import waf 8388608
+		access_guard {
+			permission demo upload /uploads
+			accept_tokens
+		}
+		reverse_proxy upstream:8080
+	}
+	@stream path /stream/*
+	route @stream {
+		import waf 65536
+		access_guard {
+			permission demo stream /stream
+			accept_tokens
+		}
+		reverse_proxy upstream:8080 {
+			flush_interval -1
+		}
+	}
+	route {
+		import waf 65536
+		access_guard {
+			public_paths /healthz
+			permission demo read /documents
+			accept_tokens
+			accept_webhooks
+		}
+		reverse_proxy upstream:8080
+	}
+}
+
+https://localhost:8443 {
+	tls internal {
+		client_auth {
+			mode verify_if_given
+			trust_pool pki_root huisclos_clients
+		}
+	}
+	route {
+		import waf 65536
+		access_guard {
+			permission demo read /documents
+			accept_client_certs
+		}
+		reverse_proxy upstream:8080
+	}
+}

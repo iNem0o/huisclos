@@ -1,0 +1,10 @@
+# Certificat public par ACME. HUISCLOS_ACME_CA : URL du répertoire ACME
+# (Let's Encrypt production par défaut). Les lignes HUISCLOS_OPT_* sont
+# dérivées par compose.yaml (`email …`, `trusted_roots …`) et disparaissent
+# quand la valeur source est vide.
+issuer acme {
+	dir {$HUISCLOS_ACME_CA}
+	{$HUISCLOS_OPT_ACME_EMAIL}
+	{$HUISCLOS_OPT_ACME_TRUSTED_ROOTS}
+	import ../challenges/{$HUISCLOS_ACME_CHALLENGE}.caddy
+}

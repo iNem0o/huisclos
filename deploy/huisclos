@@ -1,0 +1,842 @@
+#!/usr/bin/env python3
+"""huisclos — installer et administrer une instance (recette deploy/).
+
+À lancer depuis le répertoire de l'archive (celui de compose.yaml), avec le
+fichier d'instance huisclos.env à côté. Prérequis : Docker avec Compose v2 et
+Python 3.9 ou plus récent. L'outil ne fait qu'appeler `docker compose` et
+`accessctl` par le socket privé de la gateway : il n'a aucun droit de plus que
+l'opérateur qui le lance.
+
+  ./huisclos init [--admin NOM]       première installation (rejouable)
+  ./huisclos invite NOM [--app APP]   créer ou réinviter une personne
+  ./huisclos activate NOM             valider un compte administrateur enrôlé
+  ./huisclos users                    lister les personnes
+  ./huisclos grant NOM APP            donner l'accès à une application
+  ./huisclos revoke NOM APP           retirer l'accès à une application
+  ./huisclos app add APP              déclarer une application
+  ./huisclos apps                     lister les applications
+  ./huisclos reset NOM --yes          appareil perdu : retirer ses passkeys
+  ./huisclos disable NOM --yes        désactiver une personne
+  ./huisclos backup [RÉPERTOIRE]      sauvegarde complète vers l'hôte
+  ./huisclos check-backup RÉPERTOIRE  contrôler le dernier export sans restauration
+  ./huisclos update IMAGE             sauvegarder, migrer, redémarrer
+  ./huisclos restore ARCHIVE --yes    restaurer une sauvegarde (tous les comptes à reprendre)
+  ./huisclos restart                  appliquer une modification de configuration
+  ./huisclos status                   état du service et de la base
+  ./huisclos logs                     journaux de la gateway
+  ./huisclos ctl ARGS…                accessctl brut (avancé)
+
+Options globales : --env FICHIER (défaut : huisclos.env),
+--dir RÉPERTOIRE (défaut : celui de ce script).
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import stat
+import zlib
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import io
+
+VERSION = "development"
+SOCKET = "/data/state/admin.sock"
+DEFAULT_DATABASE = "/data/state/access.db"
+SERVICE_UID = 65532
+WEBHOOK_KEY = "/data/state/webhook.key"
+ADMIN_ROLE = "control.admin"
+DEFAULT_ACTION, DEFAULT_RESOURCE = "access", "/"
+NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,62}$")
+IMAGE = re.compile(r"^[^\s@]+@sha256:[0-9a-f]{64}$")
+PLACEHOLDERS = ("example.com", "example.org", "0" * 64)
+
+
+class Failure(Exception):
+    """Erreur présentée à l'opérateur, sans trace Python."""
+
+
+def say(message: str = "") -> None:
+    print(message, flush=True)
+
+
+def read_env(path: Path) -> dict[str, str]:
+    """Lecture minimale KEY=VALUE (commentaires, guillemets simples ou doubles)."""
+    if not path.is_file():
+        raise Failure(f"Fichier d'instance introuvable : {path}\n"
+                      f"Copiez huisclos.env.example en {path.name} puis renseignez-le.")
+    values: dict[str, str] = {}
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            raise Failure(f"{path.name}, ligne {number} : KEY=VALUE attendu")
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        values[key.strip()] = value
+    return values
+
+
+def set_env(path: Path, key: str, value: str) -> None:
+    """Remplace (ou ajoute) une ligne KEY=… sans toucher au reste du fichier."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    pattern = re.compile(rf"^\s*{re.escape(key)}\s*=")
+    replaced = False
+    for index, line in enumerate(lines):
+        if pattern.match(line):
+            lines[index] = f"{key}={value}"
+            replaced = True
+    if not replaced:
+        lines.append(f"{key}={value}")
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.chmod(temporary, path.stat().st_mode & 0o777)
+    temporary.replace(path)
+
+
+class Instance:
+    def __init__(self, directory: Path, env_file: Path):
+        self.directory = directory
+        self.env_file = env_file
+        self.env = read_env(env_file)
+        self.project = self.env.get("HUISCLOS_INSTANCE", "huisclos")
+        if not NAME.match(self.project):
+            raise Failure("HUISCLOS_INSTANCE : minuscules, chiffres, « . », « _ » ou « - »")
+        self.database = self.env.get("HUISCLOS_DATABASE") or DEFAULT_DATABASE
+        if not re.match(r"^/data/state/[A-Za-z0-9._-]+$", self.database):
+            raise Failure("HUISCLOS_DATABASE doit désigner un fichier de /data/state")
+        self.docker = shutil.which("docker")
+        if not self.docker:
+            raise Failure("Docker est introuvable dans le PATH.")
+
+    # --- docker compose -------------------------------------------------
+    def compose_args(self) -> list[str]:
+        args = [self.docker, "compose", "-p", self.project,
+                "--env-file", str(self.env_file), "-f", str(self.directory / "compose.yaml")]
+        override = self.directory / "compose.override.yaml"
+        if override.is_file():
+            args += ["-f", str(override)]
+        return args
+
+    def compose(self, *args: str, capture: bool = True, stdin: str | None = None,
+                check: bool = True) -> subprocess.CompletedProcess:
+        process = subprocess.run(self.compose_args() + list(args), cwd=self.directory,
+                                 input=stdin, text=True,
+                                 stdout=subprocess.PIPE if capture else None,
+                                 stderr=subprocess.PIPE if capture else None)
+        if check and process.returncode != 0:
+            raise Failure(f"docker compose {' '.join(args[:3])} a échoué :\n"
+                          + error_text(process))
+        return process
+
+    def offline(self, *args: str) -> tuple[int, dict]:
+        """accessctl hors ligne dans le service `control` (gateway arrêtée)."""
+        process = self.compose("run", "--rm", "-T", "control", *args, check=False)
+        return process.returncode, parse_json(process.stdout) or parse_json(process.stderr)
+
+    def ctl(self, *args: str, stdin: str | None = None) -> dict:
+        """accessctl en ligne par le socket privé de la gateway."""
+        process = self.compose("exec", "-T", "gateway", "/accessctl", "--socket", SOCKET,
+                               *args, stdin=stdin, check=False)
+        if process.returncode != 0:
+            raise Failure(f"accessctl {' '.join(args[:2])} : " + error_text(process))
+        return parse_json(process.stdout)
+
+    def exists(self, path: str) -> bool:
+        """Le chemin existe-t-il dans le volume (conteneur gateway, même arrêté) ?"""
+        return subprocess.run(self.compose_args() + ["cp", f"gateway:{path}", "-"], cwd=self.directory,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+    def running(self) -> bool:
+        process = self.compose("ps", "--status", "running", "-q", "gateway", check=False)
+        return process.returncode == 0 and bool(process.stdout.strip())
+
+    # --- lectures -------------------------------------------------------
+    def pages(self, group: str) -> list[dict]:
+        items, after = [], None
+        while True:
+            args = [group, "list", "--limit", "200"] + (["--after", after] if after else [])
+            page = self.ctl(*args)
+            items += page.get("items", [])
+            after = page.get("next_after")
+            if not after or not page.get("items"):
+                return items
+
+    def roles(self) -> list[dict]:
+        return self.pages("roles")
+
+    def user(self, name: str) -> dict | None:
+        for item in self.pages("users"):
+            if item["username"] == name:
+                return item
+        return None
+
+    def require_user(self, name: str) -> dict:
+        found = self.user(name)
+        if not found:
+            raise Failure(f"Personne inconnue : {name} (voir ./huisclos users)")
+        return found
+
+    def role_by_name(self, name: str) -> dict | None:
+        for role in self.roles():
+            if role["name"] == name:
+                return role
+        return None
+
+    def default_app(self) -> tuple[str, str, str] | None:
+        """Application des routes par défaut : HUISCLOS_PERMISSION = « app action ressource »."""
+        value = self.env.get("HUISCLOS_PERMISSION", "").split()
+        if not value:
+            return None
+        if len(value) != 3:
+            raise Failure("HUISCLOS_PERMISSION : trois mots attendus, par exemple « app access / »")
+        return value[0], value[1], value[2]
+
+    def link(self, user_id: str) -> str:
+        return self.ctl("users", "invite", "--id", user_id)["link"]
+
+
+def error_text(process: subprocess.CompletedProcess) -> str:
+    payload = parse_json(process.stderr or "") or parse_json(process.stdout or "")
+    error = payload.get("error") if isinstance(payload, dict) else None
+    if isinstance(error, dict):
+        return f"{error.get('message', '')} ({error.get('code', 'erreur')})"
+    lines = [line for line in (process.stderr or process.stdout or "").splitlines()
+             if line.strip() and not re.search(r"Container .* (Creat|Start|Stopp|Remov)", line)]
+    return "\n".join(lines[-8:]) or f"code de sortie {process.returncode}"
+
+
+def parse_json(text: str) -> dict:
+    text = (text or "").strip()
+    start = text.find("{")
+    if start < 0:
+        return {}
+    try:
+        value = json.loads(text[start:])
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def check_name(name: str, what: str = "nom") -> str:
+    if not NAME.match(name):
+        raise Failure(f"{what} invalide : {name!r} (minuscules, chiffres, « . », « _ », « - »)")
+    return name
+
+
+def role_label(role_id: str, roles: dict[str, str]) -> str:
+    if role_id == ADMIN_ROLE:
+        return "administrateur"
+    return roles.get(role_id, role_id)
+
+
+# --- commandes ----------------------------------------------------------
+
+def preflight(instance: Instance) -> None:
+    env = instance.env
+    problems = []
+    for key in ("HUISCLOS_IMAGE", "HUISCLOS_DOMAIN"):
+        value = env.get(key, "")
+        if not value:
+            problems.append(f"{key} est vide")
+        elif any(placeholder in value for placeholder in PLACEHOLDERS):
+            problems.append(f"{key} contient encore la valeur d'exemple ({value})")
+    if any(placeholder in env.get("HUISCLOS_ACME_EMAIL", "") for placeholder in PLACEHOLDERS):
+        problems.append("HUISCLOS_ACME_EMAIL contient encore la valeur d'exemple (ou videz-la)")
+    image = env.get("HUISCLOS_IMAGE", "")
+    if image and not IMAGE.match(image) and env.get("HUISCLOS_ALLOW_UNPINNED_IMAGE") != "1":
+        problems.append("HUISCLOS_IMAGE doit être épinglée par digest (…@sha256:…)")
+    upstream, permission = env.get("HUISCLOS_UPSTREAM", ""), env.get("HUISCLOS_PERMISSION", "")
+    if bool(upstream) != bool(permission):
+        problems.append("HUISCLOS_UPSTREAM et HUISCLOS_PERMISSION vont ensemble")
+    if problems:
+        raise Failure("Fichier d'instance à compléter :\n  - " + "\n  - ".join(problems))
+    instance.default_app()
+    instance.compose("config", "--quiet")
+
+
+def cmd_init(instance: Instance, args: argparse.Namespace) -> None:
+    admin = check_name(args.admin)
+    preflight(instance)
+    domain = instance.env["HUISCLOS_DOMAIN"]
+    say(f"Instance « {instance.project} » pour https://{domain}")
+    if not instance.running():
+        if not args.no_pull:
+            say("· Téléchargement de l'image…")
+            instance.compose("pull", "--quiet", "gateway")
+        for label, command, path in (("Base de données", "db", instance.database),
+                                     ("Clé des webhooks", "keys", WEBHOOK_KEY)):
+            if command == "db":
+                code, payload = instance.offline("db", "init", "--db", path)
+            else:
+                code, payload = instance.offline("keys", "init", "--file", path)
+            error = payload.get("error", {}) if isinstance(payload.get("error"), dict) else {}
+            if code == 0:
+                say(f"· {label} créée")
+            elif error.get("code") == "destination_exists":
+                say(f"· {label} déjà présente, conservée")
+            else:
+                raise Failure(f"{label} : {error.get('message', 'échec')} ({error.get('code', code)})")
+        say("· Démarrage de la gateway (certificat compris, jusqu'à 2 minutes)…")
+        instance.compose("up", "-d", "--wait", "--wait-timeout", "180")
+    else:
+        say("· Gateway déjà démarrée")
+        instance.compose("up", "-d", "--wait", "--wait-timeout", "180")  # applications ajoutées depuis
+    status = instance.ctl("status")
+    if status.get("rp_id") and status["rp_id"] != instance.env.get("HUISCLOS_RP_ID", domain):
+        say(f"! Attention : la base est liée au domaine {status['rp_id']}.")
+
+    app = instance.default_app()
+    app_role = None
+    if app:
+        app_role = ensure_app(instance, *app)
+        say(f"· Application « {app[0]} » déclarée")
+
+    user = instance.user(admin)
+    if not status.get("bootstrapped"):
+        user = instance.ctl("bootstrap", "--username", admin)
+        say(f"· Administrateur « {admin} » créé")
+    elif not user:
+        say("Instance déjà initialisée. Pour inviter quelqu'un : ./huisclos invite NOM")
+        return
+    if app_role and app_role["id"] not in user["role_ids"]:
+        instance.ctl("users", "roles", "--id", user["id"],
+                     *sum((["--role", r] for r in user["role_ids"] + [app_role["id"]]), []))
+    if user["state"] != "PRE_AUTH":
+        say(f"L'administrateur « {admin} » est déjà enrôlé ({user['state']}).")
+        if user["state"] == "PENDING_ACTIVATION":
+            say(f"Validez-le : ./huisclos activate {admin}")
+        return
+    link = instance.link(user["id"])
+    say()
+    say("Installation terminée. Lien d'enrôlement de l'administrateur (valable 24 h,")
+    say("à usage unique, à ouvrir sur l'appareil qui portera la passkey) :")
+    say()
+    say(f"  {link}")
+    say()
+    say("Ensuite :")
+    say(f"  1. ./huisclos activate {admin}   (un compte administrateur attend votre validation)")
+    say("  2. ajoutez une seconde passkey depuis « Mon compte » (téléphone ou clé de sécurité)")
+    say("  3. ./huisclos invite NOM          pour chaque personne")
+
+
+def ensure_app(instance: Instance, name: str, action: str = DEFAULT_ACTION,
+               resource: str = DEFAULT_RESOURCE) -> dict:
+    check_name(name, "nom d'application")
+    role = instance.role_by_name(name)
+    permissions = json.dumps([{"service": name, "action": action, "resource": resource}])
+    if not role:
+        role = instance.ctl("roles", "create", "--name", name, "--permissions", "-", stdin=permissions)
+    if not role.get("automatic_activation"):
+        role = instance.ctl("roles", "activation", "--id", role["id"], "--automatic")
+    return role
+
+
+def app_roles(instance: Instance, names: list[str]) -> list[dict]:
+    result = []
+    for name in names:
+        role = instance.role_by_name(check_name(name, "nom d'application"))
+        if not role or role.get("built_in"):
+            raise Failure(f"Application inconnue : {name} (voir ./huisclos apps)")
+        result.append(role)
+    return result
+
+
+def cmd_invite(instance: Instance, args: argparse.Namespace) -> None:
+    name = check_name(args.name)
+    user = instance.user(name)
+    apps = args.app or []
+    if not user:
+        if not apps and instance.default_app():
+            apps = [instance.default_app()[0]]
+        roles = app_roles(instance, apps)
+        user = instance.ctl("users", "create", "--username", name)
+        if roles:
+            user = instance.ctl("users", "roles", "--id", user["id"],
+                                *sum((["--role", r["id"]] for r in roles), []))
+        say(f"Personne « {name} » créée" + (f", accès : {', '.join(apps)}" if apps else ""))
+    elif apps:
+        grant(instance, user, app_roles(instance, apps))
+    if user["state"] not in ("PRE_AUTH",):
+        raise Failure(f"« {name} » est déjà enrôlé ({user['state']}). Appareil perdu ? "
+                      f"./huisclos reset {name} --yes, puis réinvitez.")
+    link = instance.link(user["id"])
+    say("Lien d'enrôlement (24 h, usage unique ; envoyez-le par un canal de confiance) :")
+    say(f"  {link}")
+
+
+def grant(instance: Instance, user: dict, roles: list[dict]) -> dict:
+    current = list(user["role_ids"])
+    for role in roles:
+        if role["id"] not in current:
+            current.append(role["id"])
+    if current == user["role_ids"]:
+        return user
+    return instance.ctl("users", "roles", "--id", user["id"], *sum((["--role", r] for r in current), []))
+
+
+def cmd_grant(instance: Instance, args: argparse.Namespace) -> None:
+    user = instance.require_user(check_name(args.name))
+    grant(instance, user, app_roles(instance, [args.app]))
+    say(f"« {args.name} » a accès à « {args.app} ».")
+
+
+def cmd_revoke(instance: Instance, args: argparse.Namespace) -> None:
+    user = instance.require_user(check_name(args.name))
+    role = app_roles(instance, [args.app])[0]
+    remaining = [r for r in user["role_ids"] if r != role["id"]]
+    if remaining == user["role_ids"]:
+        say(f"« {args.name} » n'avait pas accès à « {args.app} ».")
+        return
+    if remaining:
+        instance.ctl("users", "roles", "--id", user["id"], *sum((["--role", r] for r in remaining), []))
+    else:
+        instance.ctl("users", "roles", "--id", user["id"], "--clear")
+    say(f"Accès de « {args.name} » à « {args.app} » retiré (sessions et flux ouverts compris).")
+
+
+def cmd_activate(instance: Instance, args: argparse.Namespace) -> None:
+    user = instance.require_user(check_name(args.name))
+    if user["state"] == "ACTIVE":
+        say(f"« {args.name} » est déjà actif.")
+        return
+    if user["state"] != "PENDING_ACTIVATION":
+        raise Failure(f"« {args.name} » n'a pas encore terminé son enrôlement ({user['state']}).")
+    instance.ctl("users", "activate", "--id", user["id"])
+    say(f"« {args.name} » est actif.")
+
+
+def cmd_users(instance: Instance, args: argparse.Namespace) -> None:
+    roles = {r["id"]: r["name"] for r in instance.roles()}
+    rows = [(u["username"], u["state"], ", ".join(role_label(r, roles) for r in u["role_ids"]) or "—")
+            for u in instance.pages("users")]
+    table(("PERSONNE", "ÉTAT", "ACCÈS"), rows)
+
+
+def cmd_apps(instance: Instance, args: argparse.Namespace) -> None:
+    rows = [(r["name"], " ".join(f"{p['service']} {p['action']} {p['resource']}" for p in r["permissions"]))
+            for r in instance.roles() if not r.get("built_in")]
+    table(("APPLICATION", "DROIT (permission des routes)"), rows)
+
+
+def cmd_app_add(instance: Instance, args: argparse.Namespace) -> None:
+    role = ensure_app(instance, args.name, args.action, args.resource)
+    permission = role["permissions"][0] if role.get("permissions") else {}
+    say(f"Application « {args.name} » prête. Dans vos routes : "
+        f"permission {permission.get('service', args.name)} {permission.get('action', args.action)} "
+        f"{permission.get('resource', args.resource)}")
+
+
+def cmd_reset(instance: Instance, args: argparse.Namespace) -> None:
+    user = instance.require_user(check_name(args.name))
+    if not args.yes:
+        raise Failure(f"Ajoutez --yes : toutes les passkeys et sessions de « {args.name} » seront retirées.")
+    instance.ctl("users", "reset", "--id", user["id"])
+    say(f"Passkeys et sessions de « {args.name} » retirées. Nouveau lien : ./huisclos invite {args.name}")
+
+
+def cmd_disable(instance: Instance, args: argparse.Namespace) -> None:
+    user = instance.require_user(check_name(args.name))
+    if not args.yes:
+        raise Failure(f"Ajoutez --yes : « {args.name} » perdra immédiatement tout accès.")
+    instance.ctl("users", "disable", "--id", user["id"])
+    say(f"« {args.name} » est désactivé (pour le reprendre : reset puis invite).")
+
+
+def cmd_status(instance: Instance, args: argparse.Namespace) -> None:
+    if not instance.running():
+        raise Failure("La gateway ne tourne pas : ./huisclos init ou docker compose … up -d gateway")
+    status = instance.ctl("status")
+    say(f"Instance   {instance.project}")
+    say(f"Domaine    {status.get('rp_id', '?')}")
+    say(f"Image      {instance.env.get('HUISCLOS_IMAGE', '?')}")
+    say(f"Schéma     v{status.get('schema_version', '?')} (SQLite {status.get('sqlite_version', '?')})")
+    say(f"Personnes  {status.get('user_count', '?')}, rôles {status.get('role_count', '?')}")
+
+
+def cmd_restart(instance: Instance, args: argparse.Namespace) -> None:
+    preflight(instance)
+    say("· Application de la configuration et redémarrage…")
+    instance.compose("up", "-d", "--remove-orphans")
+    instance.compose("restart", "gateway")
+    instance.compose("up", "-d", "--wait", "--wait-timeout", "180")
+    app = instance.default_app()
+    if app:
+        ensure_app(instance, *app)
+    say("huisclos a redémarré avec la nouvelle configuration.")
+
+
+def cmd_logs(instance: Instance, args: argparse.Namespace) -> None:
+    instance.compose("logs", "--tail", str(args.tail), *(["-f"] if args.follow else []), "gateway",
+                     capture=False)
+
+
+def cmd_ctl(instance: Instance, args: argparse.Namespace) -> None:
+    say(json.dumps(instance.ctl(*args.args), indent=2, ensure_ascii=False))
+
+
+def backup(instance: Instance, destination: Path) -> Path:
+    """Sauvegarde cohérente de la base (backups create) et copie des clés.
+
+    Le volume contient aussi la clé HMAC des webhooks et les autorités de
+    Caddy (pki) : sans elles, secrets de webhooks et certificats clients émis
+    deviennent invérifiables. L'archive est donc sensible : 0600.
+    """
+    if not instance.running():
+        raise Failure("La gateway doit tourner pour une sauvegarde en ligne.")
+    created = instance.ctl("backups", "create")
+    listed = instance.ctl("backups", "list")
+    entry = next((item for item in listed.get("items", []) if item.get("id") == created["id"]), None)
+    path = f"/data/state/backups/{entry['file']}" if entry and entry.get("file") else None
+    if not path or "/" in entry["file"]:
+        raise Failure("Sauvegarde créée mais introuvable dans l'inventaire (backups list).")
+    destination.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    archive = destination / f"huisclos-{instance.project}-{stamp}-{created['id'][:8]}.tar.gz"
+    with tempfile.TemporaryDirectory(prefix="huisclos-backup-") as temporary:
+        work = Path(temporary)
+        os.chmod(work, 0o700)
+        for source, target in ((path, "access.db"), (WEBHOOK_KEY, "webhook.key"),
+                               ("/data/caddy/pki", "pki")):
+            process = instance.compose("cp", f"gateway:{source}", str(work / target), check=False)
+            if process.returncode != 0 and target != "pki":
+                raise Failure(f"Copie de {source} impossible :\n" + error_text(process))
+        (work / "BACKUP.json").write_text(json.dumps({
+            "instance": instance.project, "created_at": created.get("created_at"),
+            "backup_id": created["id"], "sha256": created.get("sha256"),
+            "image": instance.env.get("HUISCLOS_IMAGE"), "domain": instance.env.get("HUISCLOS_DOMAIN"),
+        }, indent=2) + "\n", encoding="utf-8")
+        descriptor = os.open(archive, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as handle, tarfile.open(fileobj=handle, mode="w:gz") as tar:
+            for item in sorted(work.iterdir()):
+                tar.add(item, arcname=item.name)
+    return archive
+
+
+def cmd_backup(instance: Instance, args: argparse.Namespace) -> None:
+    archive = backup(instance, Path(args.directory).resolve())
+    say(f"Sauvegarde : {archive}")
+    say("Elle contient la base et les clés : copiez-la hors de cette machine, chiffrée.")
+
+
+def cmd_check_backup(instance: Instance, args: argparse.Namespace) -> None:
+    """Compare the newest host archive with the live read-only inventory."""
+    directory = Path(args.directory)
+    pattern = re.compile(r"huisclos-" + re.escape(instance.project) + r"-\d{8}T\d{6}Z-[0-9a-f]{8}\.tar\.gz")
+    archive = max((p for p in directory.iterdir() if pattern.fullmatch(p.name)), default=None)
+    if not archive:
+        raise Failure("Aucun export trouvé pour cette instance.")
+    inventory = instance.ctl("backups", "list").get("items")
+    if not isinstance(inventory, list) or not all(isinstance(item, dict) for item in inventory):
+        raise Failure("Inventaire indisponible.")
+    if any(item.get("state") in {"missing", "unknown-file", "invalid"} for item in inventory):
+        raise Failure("Inventaire incohérent, vérifier backups reconcile sans --apply.")
+    try:
+        # No extraction, no restore, no member names or data in diagnostics.
+        descriptor = os.open(archive, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(descriptor, "rb") as handle:
+            mode = os.fstat(handle.fileno()).st_mode
+            if not stat.S_ISREG(mode) or mode & 0o077:
+                raise Failure("L'archive doit être un fichier privé.")
+            manifest, digest, key_found = None, None, False
+            seen = set()
+            with gzip.GzipFile(fileobj=handle, mode="rb") as stream, tarfile.open(fileobj=stream, mode="r|") as tar:
+                for member in tar:
+                    if member.name in seen or not (member.isfile() or member.isdir()):
+                        raise Failure("Structure d'archive invalide.")
+                    seen.add(member.name)
+                    if member.name == "BACKUP.json" and member.isfile() and member.size <= 16384:
+                        manifest = json.load(tar.extractfile(member))
+                    if member.name == "access.db" and member.isfile() and member.size:
+                        checksum = hashlib.sha256()
+                        database = tar.extractfile(member)
+                        for chunk in iter(lambda: database.read(1024 * 1024), b""):
+                            checksum.update(chunk)
+                        digest = checksum.hexdigest()
+                    if member.name == "webhook.key" and member.isfile() and member.size:
+                        key_found = True
+                # Read through the gzip trailer, including its CRC.
+                while stream.read(1024 * 1024):
+                    pass
+        if not isinstance(manifest, dict) or not digest or not key_found:
+            raise Failure("Export incomplet.")
+        matches = [item for item in inventory if item.get("id") == manifest.get("backup_id")]
+        if (len(matches) != 1 or matches[0].get("state") != "complete"
+                or not manifest.get("backup_id") or manifest.get("instance") != instance.project
+                or not manifest.get("domain") or manifest["domain"] != instance.env.get("HUISCLOS_DOMAIN")
+                or manifest.get("sha256") != digest or matches[0].get("sha256") != digest):
+            raise Failure("Export incompatible avec l'instance ou l'inventaire.")
+        stamp = re.sub(r"\.\d+Z$", "Z", matches[0]["published_at"])
+        published = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        age = (datetime.now(timezone.utc) - published).total_seconds()
+    except (OSError, EOFError, ValueError, TypeError, KeyError, AttributeError, tarfile.TarError, zlib.error):
+        raise Failure("Archive ou inventaire illisible.") from None
+    if age < 0 or age > 26 * 3600:
+        raise Failure("Export daté dans le futur ou de plus de 26 heures.")
+    say(json.dumps({"status": "ok", "age_seconds": int(age)}))
+
+
+def cmd_update(instance: Instance, args: argparse.Namespace) -> None:
+    image = args.image
+    if not IMAGE.match(image):
+        raise Failure("Image attendue par digest : registre/huisclos@sha256:…")
+    previous = instance.env.get("HUISCLOS_IMAGE", "")
+    if image == previous:
+        say("Cette image est déjà en service.")
+        return
+    if instance.running():
+        say("· Sauvegarde préalable…")
+        archive = backup(instance, Path(args.backup_dir).resolve())
+        say(f"  {archive}")
+    else:
+        # Correction vers l'avant après un échec : pas de sauvegarde en ligne
+        # possible ; `db migrate` garde sa propre copie de la base.
+        say("! Gateway arrêtée : pas de sauvegarde préalable (la migration conserve sa copie de la base).")
+        archive = "votre dernière sauvegarde"
+    set_env(instance.env_file, "HUISCLOS_IMAGE", image)
+    instance.env["HUISCLOS_IMAGE"] = image
+
+    def back_to_previous(failure: Failure, restart: bool) -> None:
+        set_env(instance.env_file, "HUISCLOS_IMAGE", previous)
+        instance.env["HUISCLOS_IMAGE"] = previous
+        note = "HUISCLOS_IMAGE remis à l'ancienne image"
+        if restart:
+            started = instance.compose("up", "-d", "--wait", "--wait-timeout", "180", check=False)
+            note += ", ancienne version relancée" if started.returncode == 0 else \
+                ", mais la relance a échoué (./huisclos logs)"
+        raise Failure(f"{failure}\n\nMise à jour annulée : {note}. La base n'a pas changé.") from None
+
+    try:
+        say("· Téléchargement de la nouvelle image…")
+        instance.compose("pull", "--quiet", "gateway")
+    except Failure as failure:
+        back_to_previous(failure, restart=False)
+    say("· Arrêt de la gateway et migration de la base…")
+    instance.compose("stop", "gateway")
+    code, payload = instance.offline("db", "migrate", "--db", instance.database)
+    if code != 0:
+        back_to_previous(Failure("migration refusée : " + json.dumps(payload.get("error", payload),
+                                                                      ensure_ascii=False)), restart=True)
+    say("· Redémarrage…")
+    started = instance.compose("up", "-d", "--wait", "--wait-timeout", "180", check=False)
+    if started.returncode != 0:
+        raise Failure("La nouvelle version ne démarre pas :\n" + error_text(started) +
+                      "\n\nLa base est peut-être déjà migrée : l'ancienne image la refuserait. "
+                      "Consultez ./huisclos logs, puis corrigez vers l'avant ou suivez "
+                      f"« Revenir en arrière » du guide avec {archive}.")
+    status = instance.ctl("status")
+    say(f"Mise à jour terminée : schéma v{status.get('schema_version', '?')}. Vérifiez une connexion.")
+
+
+def cmd_restore(instance: Instance, args: argparse.Namespace) -> None:
+    """Restaure une archive de ./huisclos backup dans un fichier neuf.
+
+    `db restore` n'écrase jamais la base active et désactive tous les comptes
+    (une passkey, une session ou un token révoqués depuis la sauvegarde ne
+    doivent pas revivre) : chaque personne est ensuite reprise par reset et
+    invitation. La clé des webhooks et les autorités Caddy ne sont copiées que
+    si le volume n'en a pas (nouvelle machine).
+    """
+    source = Path(args.archive).resolve()
+    if not source.is_file():
+        raise Failure(f"Archive introuvable : {source}")
+    if not args.yes:
+        raise Failure("Ajoutez --yes : la gateway s'arrête, et après restauration chaque personne "
+                      "devra être réinvitée (./huisclos reset NOM --yes puis invite).")
+    with tempfile.TemporaryDirectory(prefix="huisclos-restore-") as temporary:
+        work = Path(temporary)
+        os.chmod(work, 0o700)
+        with tarfile.open(source, "r:gz") as tar:
+            members = [m for m in tar.getmembers() if m.isfile() or m.isdir()]
+            for member in members:
+                target = (work / member.name).resolve()
+                if work not in target.parents or member.issym() or member.islnk():
+                    raise Failure("Archive refusée : chemin inattendu " + member.name)
+            if hasattr(tarfile, "data_filter"):
+                tar.extractall(work, members=members, filter="data")
+            else:
+                tar.extractall(work, members=members)
+        manifest = json.loads((work / "BACKUP.json").read_text(encoding="utf-8")) \
+            if (work / "BACKUP.json").is_file() else {}
+        if not (work / "access.db").is_file():
+            raise Failure("Archive refusée : access.db absent (archive de ./huisclos backup attendue).")
+        domain = instance.env.get("HUISCLOS_DOMAIN")
+        if manifest.get("domain") and manifest["domain"] != domain:
+            raise Failure(f"Cette sauvegarde vient de {manifest['domain']}, l'instance est {domain} : "
+                          "le domaine est lié à la base, il doit être identique.")
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        incoming = f"state/restore-{stamp}.sqlite"
+        target = f"/data/state/access-{stamp}.db"
+        say("· Arrêt de la gateway…")
+        instance.compose("stop", "gateway")
+        try:
+            restore_into_volume(instance, work, incoming, target)
+        except Failure as failure:
+            started = instance.compose("up", "-d", "--wait", "--wait-timeout", "180", check=False)
+            state = "relancée sur la base actuelle" if started.returncode == 0 else \
+                "toujours arrêtée (./huisclos logs)"
+            raise Failure(f"{failure}\n\nRestauration annulée : rien n'a changé, la gateway est {state}.") from None
+        set_env(instance.env_file, "HUISCLOS_DATABASE", target)
+        instance.env["HUISCLOS_DATABASE"] = instance.database = target
+        say("· Redémarrage…")
+        instance.compose("up", "-d", "--wait", "--wait-timeout", "180")
+    report_restore(instance, args, target)
+
+
+def restore_into_volume(instance: Instance, work: Path, incoming: str, target: str) -> None:
+    """Copie l'archive dans le volume (UID du service) puis `db restore` vers un fichier neuf."""
+    instance.compose("create", "--no-recreate", "gateway")
+    present = {name: instance.exists(path)
+               for name, path in (("key", "/data/state/webhook.key"), ("pki", "/data/caddy/pki"))}
+    entries: list[tuple[str, Path | None]] = [("state", None), (incoming, work / "access.db")]
+    if not present["key"] and (work / "webhook.key").is_file():
+        entries.append(("state/webhook.key", work / "webhook.key"))
+    if not present["pki"] and (work / "pki").is_dir():
+        entries.append(("caddy", None))
+        for item in sorted((work / "pki").rglob("*")):
+            entries.append((f"caddy/pki/{item.relative_to(work / 'pki')}", item if item.is_file() else None))
+    stream = io.BytesIO()
+    with tarfile.open(fileobj=stream, mode="w") as tar:
+        for name, path in entries:
+            info = tarfile.TarInfo(name)
+            info.uid = info.gid = SERVICE_UID
+            info.mtime = int(time.time())
+            if path is None:
+                info.type, info.mode = tarfile.DIRTYPE, 0o700
+                tar.addfile(info)
+            else:
+                data = path.read_bytes()
+                info.size, info.mode = len(data), 0o600
+                tar.addfile(info, io.BytesIO(data))
+    container = instance.compose("ps", "-a", "-q", "gateway").stdout.strip().splitlines()
+    if len(container) != 1:
+        raise Failure("Conteneur gateway introuvable.")
+    # Sans `-a` : le mode archive de docker cp exige `getent` dans le
+    # conteneur (Docker 26), absent de l'image ; la propriété vient du tar.
+    process = subprocess.run([instance.docker, "cp", "-", f"{container[0]}:/data/"],
+                             input=stream.getvalue(), capture_output=True)
+    if process.returncode != 0:
+        raise Failure("Copie dans le volume impossible : " + process.stderr.decode(errors="replace"))
+    say("· Restauration dans un fichier neuf…")
+    code, payload = instance.offline("db", "restore", "--backup", f"/data/{incoming}", "--db", target)
+    if code != 0:
+        raise Failure("restauration refusée : " + json.dumps(payload.get("error", payload), ensure_ascii=False))
+
+
+def report_restore(instance: Instance, args: argparse.Namespace, target: str) -> None:
+    if args.reinvite:
+        say(f"Restauration terminée ({target}). Nouveaux liens d'enrôlement (24 h, usage unique) :")
+        for user in instance.pages("users"):
+            if user["state"] == "DELETED":
+                continue
+            instance.ctl("users", "reset", "--id", user["id"])
+            say(f"  {user['username']:<16} {instance.link(user['id'])}")
+        say("Un administrateur réenrôlé attend ./huisclos activate NOM.")
+        return
+    say(f"Restauration terminée ({target}). Tous les comptes sont désactivés : pour chaque personne,")
+    say("  ./huisclos reset NOM --yes && ./huisclos invite NOM")
+    say("puis ./huisclos activate NOM pour un administrateur. Liste : ./huisclos users")
+
+
+def table(header: tuple[str, ...], rows: list[tuple[str, ...]]) -> None:
+    if not rows:
+        say("(aucun)")
+        return
+    widths = [max(len(str(row[i])) for row in [header, *rows]) for i in range(len(header))]
+    for row in [header, *rows]:
+        say("  ".join(str(cell).ljust(width) for cell, width in zip(row, widths)).rstrip())
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog="huisclos", description="Installer et administrer huisclos.",
+                                   formatter_class=argparse.RawDescriptionHelpFormatter)
+    root.add_argument("--version", action="version", version=f"huisclos {VERSION}")
+    root.add_argument("--dir", default=str(Path(__file__).resolve().parent),
+                      help="répertoire de compose.yaml")
+    root.add_argument("--env", default=None, help="fichier d'instance (défaut : huisclos.env)")
+    sub = root.add_subparsers(dest="command", required=True, metavar="COMMANDE")
+
+    def command(name, function, help_text):
+        item = sub.add_parser(name, help=help_text)
+        if function:
+            item.set_defaults(function=function)
+        return item
+
+    item = command("init", cmd_init, "première installation (rejouable)")
+    item.add_argument("--admin", default="admin", help="nom du premier administrateur")
+    item.add_argument("--no-pull", action="store_true", help="ne pas télécharger l'image")
+    item = command("invite", cmd_invite, "créer ou réinviter une personne")
+    item.add_argument("name")
+    item.add_argument("--app", action="append", help="application à ouvrir (répétable)")
+    command("activate", cmd_activate, "valider un compte administrateur enrôlé").add_argument("name")
+    command("users", cmd_users, "lister les personnes")
+    for name, function, text in (("grant", cmd_grant, "donner l'accès à une application"),
+                                 ("revoke", cmd_revoke, "retirer l'accès à une application")):
+        item = command(name, function, text)
+        item.add_argument("name")
+        item.add_argument("app")
+    item = command("app", None, "gérer les applications")
+    app_sub = item.add_subparsers(dest="app_command", required=True, metavar="add")
+    add = app_sub.add_parser("add", help="déclarer une application")
+    add.add_argument("name")
+    add.add_argument("--action", default=DEFAULT_ACTION)
+    add.add_argument("--resource", default=DEFAULT_RESOURCE)
+    add.set_defaults(function=cmd_app_add)
+    command("apps", cmd_apps, "lister les applications")
+    for name, function, text in (("reset", cmd_reset, "appareil perdu : retirer passkeys et sessions"),
+                                 ("disable", cmd_disable, "désactiver une personne")):
+        item = command(name, function, text)
+        item.add_argument("name")
+        item.add_argument("--yes", action="store_true")
+    command("backup", cmd_backup, "sauvegarde complète vers l'hôte").add_argument(
+        "directory", nargs="?", default="backups")
+    command("check-backup", cmd_check_backup, "vérifier le dernier export").add_argument("directory")
+    item = command("update", cmd_update, "sauvegarder, migrer, redémarrer sur une nouvelle image")
+    item.add_argument("image")
+    item.add_argument("--backup-dir", default="backups")
+    item = command("restore", cmd_restore, "restaurer une sauvegarde de ./huisclos backup")
+    item.add_argument("archive")
+    item.add_argument("--yes", action="store_true")
+    item.add_argument("--reinvite", action="store_true", help="réinviter aussitôt chaque personne")
+    command("restart", cmd_restart, "appliquer une modification de configuration")
+    command("status", cmd_status, "état du service et de la base")
+    item = command("logs", cmd_logs, "journaux de la gateway")
+    item.add_argument("--tail", type=int, default=100)
+    item.add_argument("-f", "--follow", action="store_true")
+    command("ctl", cmd_ctl, "accessctl brut (avancé)").add_argument("args", nargs=argparse.REMAINDER)
+    return root
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    directory = Path(args.dir).resolve()
+    env_file = Path(args.env).resolve() if args.env else directory / "huisclos.env"
+    try:
+        if not (directory / "compose.yaml").is_file():
+            raise Failure(f"compose.yaml introuvable dans {directory}")
+        args.function(Instance(directory, env_file), args)
+    except Failure as failure:
+        print(f"huisclos : {failure}", file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f"huisclos : {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

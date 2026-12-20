@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Connexion — {{.Name}}</title>
+{{template "brand-head" .}}
+</head>
+<body>
+<main class="card">
+  {{template "brand-header" .}}
+  <h1>Connexion</h1>
+  <p>Utilisez la passkey enregistrée sur votre appareil.</p>
+  <button id="login" type="button">Se connecter avec une passkey</button>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+</main>
+<script src="/_huisclos/assets/webauthn.js"></script>
+<script src="/_huisclos/assets/login.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+# Fermeture par défaut, importée en dernier dans chaque site : un access_guard
+# sans permission sert le portail et refuse tout le reste (401).
+route {
+	import waf 65536
+	access_guard
+}

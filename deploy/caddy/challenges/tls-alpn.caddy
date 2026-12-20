@@ -1,0 +1,5 @@
+# TLS-ALPN-01 seul : la CA joint HUISCLOS_DOMAIN:443 et huisclos répond dans le
+# handshake TLS. Fonctionne en direct et à travers un relais passthrough
+# (SNI) ; jamais derrière un proxy qui termine TLS.
+disable_http_challenge
+alt_tlsalpn_port {$HUISCLOS_HTTPS_PORT}

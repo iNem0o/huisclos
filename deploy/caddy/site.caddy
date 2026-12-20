@@ -1,0 +1,12 @@
+# Contenu commun du site principal, quelle que soit la topologie :
+# 1. le portail /_huisclos/ (profil WAF strict de 64 Kio), toujours joignable
+#    même si les routes de l'opérateur n'ont pas de route attrape-tout ;
+# 2. les routes de l'opérateur, dans l'ordre où il les écrit (blocs `route`) ;
+# 3. un refus final : toute requête non routée reçoit 401, jamais un amont.
+@huisclos_portal path /_huisclos/*
+route @huisclos_portal {
+	import waf 65536
+	access_guard
+}
+import /etc/huisclos/routes/site.caddy
+import closed.caddy

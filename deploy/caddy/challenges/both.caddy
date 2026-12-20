@@ -1,0 +1,4 @@
+# HTTP-01 et TLS-ALPN-01 : Caddy choisit ; exige que les ports publics 80 et
+# 443 atteignent tous deux huisclos.
+alt_http_port {$HUISCLOS_HTTP_PORT}
+alt_tlsalpn_port {$HUISCLOS_HTTPS_PORT}

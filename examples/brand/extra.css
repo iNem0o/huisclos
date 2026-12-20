@@ -1,0 +1,5 @@
+/* Feuille facultative de l'opérateur, ajoutée après portal.css. Pas d'import
+   ni de ressource externe : une URL ne peut viser qu'un fichier déclaré dans
+   brand.json (logo, favicon, police ou images). */
+.brand-name { letter-spacing: 0.02em; text-transform: uppercase; font-size: var(--hc-size-md); }
+.card { border-top: 4px solid var(--hc-accent); }

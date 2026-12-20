@@ -1,0 +1,21 @@
+# Routes protégées par défaut du site principal : une application unique
+# derrière HUISCLOS_UPSTREAM (hôte:port), réservée au triplet
+# HUISCLOS_PERMISSION (« service action ressource », sans joker), pour les
+# sessions navigateur, les tokens machines et les certificats clients.
+#
+# Pour plusieurs applications, des chemins publics ou des webhooks, remplacer
+# ce répertoire (HUISCLOS_ROUTES_DIR) par le vôtre. Règles :
+# - n'écrire que des blocs `route` (l'ordre d'écriture est l'ordre
+#   d'évaluation ; `handle` ou un `reverse_proxy` nu seraient réordonnés et
+#   masqués par la fermeture finale) ;
+# - chaque route commence par `import waf <limite>` puis `access_guard` ;
+# - ne rien router sous /_huisclos/ (réservé au portail).
+route {
+	import waf 65536
+	access_guard {
+		permission {$HUISCLOS_PERMISSION}
+		accept_tokens
+		accept_client_certs
+	}
+	reverse_proxy {$HUISCLOS_UPSTREAM}
+}

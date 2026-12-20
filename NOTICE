@@ -1,0 +1,20 @@
+huisclos
+Copyright 2026 Ailuris and the huisclos contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The binaries and container images built from this repository include
+third-party software, each under its own licence:
+
+- Caddy (https://caddyserver.com), Apache License 2.0
+- Coraza WAF and coraza-caddy (https://coraza.io), Apache License 2.0
+- OWASP CRS, Core Rule Set (https://coreruleset.org), Apache License 2.0
+- go-webauthn (https://github.com/go-webauthn/webauthn), BSD 3-Clause
+- modernc.org/sqlite (https://gitlab.com/cznic/sqlite), BSD 3-Clause
+- Other Go modules listed in go.mod, under their respective licences
+
+The default portal brand embeds these fonts, under the SIL Open Font
+License 1.1 (licence texts next to the files in internal/brand/default/fonts/):
+
+- IBM Plex Sans and IBM Plex Mono, Copyright IBM Corp.
+- Space Grotesk, Copyright The Space Grotesk Project Authors

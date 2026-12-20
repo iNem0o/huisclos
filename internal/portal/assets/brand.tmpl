@@ -1,0 +1,30 @@
+{{/* Brand partials shared by every portal page. The data is a
+brand.Page: html/template escapes the name and URLs in their context. */}}
+{{define "brand-head" -}}
+<link rel="stylesheet" href="/_huisclos/assets/portal.css">
+<link rel="stylesheet" href="{{.Stylesheet}}">
+{{- with .FaviconSVG}}
+<link rel="icon" type="image/svg+xml" href="{{.}}">
+{{- end}}
+{{- with .FaviconPNG}}
+<link rel="icon" type="image/png" sizes="32x32" href="{{.}}">
+{{- end}}
+{{- with .AppleTouchIcon}}
+<link rel="apple-touch-icon" href="{{.}}">
+{{- end}}
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="{{.ThemeLight}}">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="{{.ThemeDark}}">
+{{- end}}
+{{define "brand-header" -}}
+<div class="brand">
+{{- if .LogoLight}}
+  <picture>
+    <source srcset="{{.LogoDark}}" media="(prefers-color-scheme: dark)">
+    <img class="brand-logo" src="{{.LogoLight}}" alt="{{if .LogoContainsName}}{{.Name}}{{end}}">
+  </picture>
+{{- end}}
+{{- if not .LogoContainsName}}
+  <span class="brand-name">{{.Name}}</span>
+{{- end}}
+</div>
+{{- end}}

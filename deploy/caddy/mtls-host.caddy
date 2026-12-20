@@ -1,0 +1,18 @@
+# Hôte mTLS supplémentaire, importé seulement si HUISCLOS_MTLS_DOMAIN est
+# défini (ligne HUISCLOS_OPT_MTLS_HOST du Caddyfile), utilisable avec toutes
+# les topologies et indispensable en topologie C : huisclos termine TLS pour
+# HUISCLOS_MTLS_DOMAIN sur HUISCLOS_HTTPS_PORT, avec son propre certificat, et
+# demande un certificat client de l'autorité huisclos_clients. Ses routes
+# viennent de /etc/huisclos/routes/mtls.caddy ; le portail n'y sert à rien
+# pour WebAuthn (origine différente) mais connect/whoami y répond.
+{$HUISCLOS_MTLS_DOMAIN}:{$HUISCLOS_HTTPS_PORT} {
+	tls {
+		import issuers/{$HUISCLOS_TLS_ISSUER}.caddy
+		client_auth {
+			mode verify_if_given
+			trust_pool pki_root huisclos_clients
+		}
+	}
+	import /etc/huisclos/routes/mtls.caddy
+	import closed.caddy
+}

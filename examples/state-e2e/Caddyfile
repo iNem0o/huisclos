@@ -1,0 +1,45 @@
+# Local demonstration of SQLite state and the Unix control plane.
+# /healthz and /public remain unauthenticated fixture endpoints.
+{
+	admin off
+	persist_config off
+	access_control {
+		database {$ACCESS_STATE_DATABASE:/data/state/access.db}
+		admin_socket /data/state/admin.sock
+	}
+	auto_https off
+	order coraza_waf first
+	log default {
+		exclude http.handlers.waf http.log.error
+	}
+	servers {
+		protocols h1 h2
+	}
+}
+
+:8080 {
+	route {
+		coraza_waf {
+			load_owasp_crs
+			directives `
+				Include @coraza.conf-recommended
+				Include @crs-setup.conf.example
+				Include @owasp_crs/*.conf
+				SecRuleEngine On
+				SecAuditEngine Off
+				SecAuditLog /dev/null
+				SecDebugLogLevel 0
+				SecResponseBodyAccess Off
+				SecRequestBodyLimit 65536
+				SecRequestBodyNoFilesLimit 65536
+				SecRequestBodyInMemoryLimit 65536
+				SecRequestBodyLimitAction Reject
+				SecRule ARGS:stage0_block "@streq yes" "id:100001,phase:1,deny,status:403,nolog"
+			`
+		}
+		access_guard {
+			public_paths /healthz /public
+		}
+		reverse_proxy upstream:8080
+	}
+}

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Mon compte — {{.Name}}</title>
+{{template "brand-head" .}}
+</head>
+<body>
+<main class="card wide">
+  {{template "brand-header" .}}
+  <header class="account-head">
+    <div>
+      <h1>Mon compte</h1>
+      <p id="who"></p>
+    </div>
+    <button id="logout" type="button" class="secondary small">Se déconnecter</button>
+  </header>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <div class="panels">
+  <section class="panel" aria-labelledby="h-keys">
+  <h2 id="h-keys">Mes passkeys</h2>
+  <p id="second-means" class="secret" role="alert" hidden>Administrateur : enregistrez dès maintenant une seconde passkey
+    indépendante, idéalement une clé de sécurité matérielle ou un appareil relevant d'un autre compte de synchronisation.
+    Une passkey synchronisée (iCloud, Google…) présente sur plusieurs appareils reste <strong>une seule</strong> passkey :
+    elle ne compte que pour un moyen. Pour remplacer une passkey, ajoutez d'abord la nouvelle.</p>
+  <ul id="keys" class="keys"></ul>
+  <label for="name">Nom de la nouvelle passkey (facultatif)</label>
+  <input id="name" type="text" maxlength="64" autocomplete="off">
+  <button id="add" type="button">Ajouter une passkey sur cet appareil</button>
+  <h3>Ajouter un téléphone</h3>
+  <p class="hint">Affichez un QR code, puis scannez-le avec l'appareil photo du téléphone : la passkey est créée et
+    enregistrée sur le téléphone. Le lien sert une seule fois et expire au bout de 5 minutes. Si votre passkey actuelle
+    est synchronisée, le téléphone la possède peut-être déjà : il refusera alors d'en créer une seconde pour ce compte.</p>
+  <button id="device-begin" type="button" class="secondary">Afficher le QR code</button>
+  <div id="device" class="device" hidden>
+    <div id="device-qr" class="qr" role="img" aria-label="QR code d'ajout d'un appareil"></div>
+    <p class="hint">Ou ouvrez ce lien sur le téléphone : <a id="device-link" href="#" rel="noreferrer">lien d'ajout</a>
+      <span id="device-expiry"></span></p>
+  </div>
+  <h3>Autres appareils</h3>
+  <p id="sessions-summary" class="hint"></p>
+  <p class="hint">Appareil perdu ou partagé : fermez toutes les sessions ouvertes ailleurs. Celle-ci reste ouverte.
+    Retirez aussi la passkey de l'appareil perdu ci-dessus.</p>
+  <button id="sessions-close" type="button" class="secondary" hidden>Déconnecter mes autres appareils</button>
+  </section>
+  <section class="panel" aria-labelledby="h-tokens">
+  <h2 id="h-tokens">Tokens machines</h2>
+  <p class="hint">Un token agit pour vous, limité aux permissions choisies et à vos droits actuels. Envoyez-le dans l'en-tête <code>Huisclos-Token</code>.</p>
+  <ul id="tokens" class="keys"></ul>
+  <label for="token-name">Nom du token</label>
+  <input id="token-name" type="text" maxlength="128" autocomplete="off" placeholder="Ex. : intégration CI">
+  <label for="token-service">Service</label>
+  <input id="token-service" type="text" maxlength="128" autocomplete="off" placeholder="Ex. : demo">
+  <label for="token-action">Action</label>
+  <input id="token-action" type="text" maxlength="128" autocomplete="off" placeholder="Ex. : read">
+  <label for="token-resource">Ressource</label>
+  <input id="token-resource" type="text" maxlength="512" autocomplete="off" placeholder="Ex. : /documents">
+  <label for="token-days">Durée de validité (jours)</label>
+  <input id="token-days" type="number" min="1" max="365" value="90">
+  <button id="token-create" type="button">Créer le token</button>
+  <p id="token-secret" class="secret" hidden></p>
+  </section>
+  <section class="panel" aria-labelledby="h-machines">
+  <h2 id="h-machines">Certificats clients et webhooks</h2>
+  <p class="hint">Limités aux permissions choisies et à vos droits actuels ; vous pouvez les révoquer à tout moment.</p>
+  <ul id="machines" class="keys"></ul>
+  <h3>Demander un certificat client</h3>
+  <p class="hint">Générez la clé et la demande sur la machine cliente, par exemple
+    <code>openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout client.key -out client.csr -subj /CN=client</code>.
+    La clé privée ne quitte jamais cette machine ; collez seulement le contenu de <code>client.csr</code>.</p>
+  <label for="cert-name">Nom du certificat</label>
+  <input id="cert-name" type="text" maxlength="128" autocomplete="off" placeholder="Ex. : runner de sauvegarde">
+  <label for="cert-service">Service</label>
+  <input id="cert-service" type="text" maxlength="128" autocomplete="off" placeholder="Ex. : demo">
+  <label for="cert-action">Action</label>
+  <input id="cert-action" type="text" maxlength="128" autocomplete="off" placeholder="Ex. : read">
+  <label for="cert-resource">Ressource</label>
+  <input id="cert-resource" type="text" maxlength="512" autocomplete="off" placeholder="Ex. : /documents">
+  <label for="cert-days">Durée de validité (jours)</label>
+  <input id="cert-days" type="number" min="1" max="397" value="90">
+  <label for="cert-csr">Demande de certificat (PEM)</label>
+  <textarea id="cert-csr" rows="6" spellcheck="false" placeholder="-----BEGIN CERTIFICATE REQUEST-----"></textarea>
+  <button id="cert-create" type="button">Obtenir le certificat</button>
+  <label for="cert-result" hidden id="cert-result-label">Certificat puis chaîne à installer avec la clé privée</label>
+  <textarea id="cert-result" rows="8" readonly hidden spellcheck="false"></textarea>
+  </section>
+  <section class="panel" aria-labelledby="h-hooks">
+  <h2 id="h-hooks">Déclarer un webhook</h2>
+  <label for="hook-name">Nom du webhook</label>
+  <input id="hook-name" type="text" maxlength="128" autocomplete="off" placeholder="Ex. : déploiement GitLab">
+  <label for="hook-service">Service</label>
+  <input id="hook-service" type="text" maxlength="128" autocomplete="off" placeholder="Ex. : demo">
+  <label for="hook-provider">Fournisseur</label>
+  <select id="hook-provider">
+    <option value="gitlab-token">GitLab (en-tête X-Gitlab-Token)</option>
+    <option value="github-hmac">GitHub (signature HMAC SHA-256)</option>
+  </select>
+  <label for="hook-method">Méthode</label>
+  <select id="hook-method"><option>POST</option><option>PUT</option></select>
+  <label for="hook-path">Chemin exact</label>
+  <input id="hook-path" type="text" maxlength="512" autocomplete="off" placeholder="Ex. : /hooks/deploy">
+  <button id="hook-create" type="button">Déclarer le webhook</button>
+  <p id="hook-secret" class="secret" hidden></p>
+  </section>
+  </div>
+</main>
+<script src="/_huisclos/assets/webauthn.js"></script>
+<script src="/_huisclos/assets/account.js"></script>
+</body>
+</html>

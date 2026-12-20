@@ -1,0 +1,22 @@
+# Site principal des topologies A et B : un domaine unique (et ses éventuels
+# alias HUISCLOS_EXTRA_DOMAINS) porte le portail, les sessions, les tokens,
+# les webhooks et le mTLS. Le certificat client est demandé sans être exigé
+# (verify_if_given) : seule une route `accept_client_certs` en tient compte.
+{$HUISCLOS_DOMAIN} {$HUISCLOS_EXTRA_DOMAINS} {
+	tls {
+		import ../../issuers/{$HUISCLOS_TLS_ISSUER}.caddy
+		client_auth {
+			mode verify_if_given
+			trust_pool pki_root huisclos_clients
+		}
+	}
+	import ../../site.caddy
+}
+
+# Port HTTP : déclaré explicitement pour que les options `servers` de la
+# topologie (en-tête PROXY en topologie B) s'y appliquent ; sinon Caddy
+# créerait son propre serveur de redirection, sans ces options. Les
+# challenges HTTP-01 y sont traités avant toute route.
+http:// {
+	redir https://{host}{uri} 308
+}
