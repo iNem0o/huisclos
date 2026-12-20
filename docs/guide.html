@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="La commande huisclos affiche ses messages en français, comme les pages du portail. ./huisclos --help liste toutes les commandes.">
+  <title>Guide de Huisclos</title>
+  <link rel="icon" type="image/svg+xml" href="./brand/favicon.svg">
+  <link rel="stylesheet" href="./brand/fonts/fonts.css">
+  <link rel="stylesheet" href="./site.css">
+</head>
+<body>
+<a class="skip" href="#content">Aller au contenu</a>
+<header>
+  <div class="wrap bar">
+    <a class="logo" href="index.html"><img src="./brand/huisclos-horizontal-light.svg" alt="Huisclos" width="156" height="36"></a>
+    <nav aria-label="Navigation principale"><a href="index.html">Présentation</a><a href="guide.html" aria-current="page">Guide</a></nav>
+    <a class="switch" href="en/guide.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<main id="content" tabindex="-1">
+
+<div class="wrap page">
+<aside><p>Dans cette page</p><nav aria-label="Dans cette page"><a href="#installer">Installer</a><a href="#configurer">Configurer</a><a href="#personnes">Personnes</a><a href="#applications-et-permissions">Applications et permissions</a><a href="#accès-machines">Accès machines</a><a href="#sauvegarder-mettre-à-jour-restaurer">Sauvegarder, mettre à jour, restaurer</a><a href="#modèle-de-sécurité">Modèle de sécurité</a><a href="#limites">Limites</a><a href="#dépannage">Dépannage</a></nav></aside>
+<article>
+<details><summary>Dans cette page</summary><nav aria-label="Dans cette page"><a href="#installer">Installer</a><a href="#configurer">Configurer</a><a href="#personnes">Personnes</a><a href="#applications-et-permissions">Applications et permissions</a><a href="#accès-machines">Accès machines</a><a href="#sauvegarder-mettre-à-jour-restaurer">Sauvegarder, mettre à jour, restaurer</a><a href="#modèle-de-sécurité">Modèle de sécurité</a><a href="#limites">Limites</a><a href="#dépannage">Dépannage</a></nav></details>
+<h1>Guide de Huisclos</h1>
+<p>La commande <code>huisclos</code> affiche ses messages en français, comme les pages du portail. <code>./huisclos --help</code> liste toutes les commandes.</p>
+<h2 id="installer">Installer</h2>
+<h3 id="prérequis">Prérequis</h3>
+<ul>
+<li>Un serveur linux/amd64 avec Docker, Compose v2 et Python 3.9 ou plus récent. Construire l’image demande aussi Git et Make.</li>
+<li>Un nom de domaine pour la passerelle, avec un enregistrement DNS qui pointe vers le serveur. Toutes les applications partagent ce domaine.</li>
+<li>Les ports 80 et 443 libres et joignables depuis Internet, pour que Caddy obtienne son certificat. Pour un réseau privé, voir <a href="#certificats">les certificats</a>.</li>
+</ul>
+<h3 id="construire-limage">Construire l’image</h3>
+<p>Il n’existe pas encore d’image publique. Construisez-la depuis les sources, puis gardez une étiquette par commit pour pouvoir revenir en arrière.</p>
+<pre tabindex="0"><code class="language-sh">git clone https://github.com/iNem0o/huisclos.git
+cd huisclos
+make image
+docker tag huisclos:local huisclos:$(git rev-parse --short HEAD)
+git rev-parse --short HEAD          # l’étiquette à utiliser ci-dessous
+</code></pre>
+<h3 id="créer-linstance">Créer l’instance</h3>
+<p>Gardez l’instance hors des sources. Les commandes suivantes créent <code>/srv/huisclos</code>, qui ne doit pas encore exister, et supposent que votre utilisateur peut y écrire.</p>
+<pre tabindex="0"><code class="language-sh">cp -r deploy /srv/huisclos
+cd /srv/huisclos
+cp huisclos.env.example huisclos.env
+cp compose.override.example.yaml compose.override.yaml
+</code></pre>
+<p>Modifiez <code>huisclos.env</code>. Ne mettez pas de commentaire après une valeur.</p>
+<pre tabindex="0"><code class="language-sh">HUISCLOS_IMAGE=huisclos:1a2b3c4
+HUISCLOS_ALLOW_UNPINNED_IMAGE=1
+HUISCLOS_DOMAIN=auth.example.net
+HUISCLOS_ACME_EMAIL=you@example.net
+HUISCLOS_UPSTREAM=app:8080
+HUISCLOS_PERMISSION=app access /
+</code></pre>
+<p>L’image est l’étiquette que vous venez de créer. La deuxième ligne, à ajouter, accepte une image locale, qui n’a pas d’empreinte de registre. Le domaine ne peut plus changer ensuite. L’« upstream » est votre application vue depuis le conteneur de la passerelle, et la permission est le droit qui l’ouvre.</p>
+<p><code>compose.override.yaml</code> démarre une page de test nommée <code>app</code> sur le port 8080. Gardez-la pour le premier essai, puis remplacez-la par votre application.</p>
+<h3 id="démarrer-et-enrôler-le-premier-administrateur">Démarrer et enrôler le premier administrateur</h3>
+<pre tabindex="0"><code class="language-sh">./huisclos init --no-pull
+</code></pre>
+<p>Cette commande crée la base et les clés, démarre la passerelle et affiche un lien d’enrôlement pour le compte <code>admin</code> (<code>--admin NOM</code> choisit un autre nom). <code>--no-pull</code> est nécessaire car l’image est locale. La commande peut être relancée si elle s’arrête en route.</p>
+<p>Ouvrez le lien sur l’appareil qui portera la passkey, puis validez le compte sur le serveur :</p>
+<pre tabindex="0"><code class="language-sh">./huisclos activate admin
+</code></pre>
+<p>Connectez-vous sur votre domaine et ajoutez une seconde passkey, indépendante, dans <code>/_huisclos/account</code>. Si vous les perdez toutes, seule une personne ayant accès au serveur pourra vous rouvrir l’accès.</p>
+<h2 id="configurer">Configurer</h2>
+<div class="table" tabindex="0" role="region" aria-label="Tableau défilant"><table>
+<thead>
+<tr>
+<th>Fichier</th>
+<th>Contenu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>huisclos.env</code></td>
+<td>réglages de l’instance</td>
+</tr>
+<tr>
+<td><code>compose.override.yaml</code></td>
+<td>vos applications ou réseaux, s’ils sont dans Docker</td>
+</tr>
+<tr>
+<td><code>routes/site.caddy</code></td>
+<td>quel chemin mène à quelle application, avec quelle permission</td>
+</tr>
+<tr>
+<td><code>waf/local.conf</code></td>
+<td>directives Coraza ajoutées après les règles</td>
+</tr>
+</tbody>
+</table></div>
+<p>Une modification demande un redémarrage, avec une courte interruption. Vérifiez d’abord la configuration :</p>
+<pre tabindex="0"><code class="language-sh">dc() { docker compose -p huisclos --env-file huisclos.env -f compose.yaml &quot;$@&quot;; }
+dc run --rm --no-deps gateway validate --config /etc/caddy/Caddyfile --adapter caddyfile
+./huisclos restart
+</code></pre>
+<p><code>-p huisclos</code> correspond à la valeur de <code>HUISCLOS_INSTANCE</code>.</p>
+<h3 id="réglages">Réglages</h3>
+<div class="table" tabindex="0" role="region" aria-label="Tableau défilant"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Défaut</th>
+<th>Rôle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>HUISCLOS_IMAGE</code></td>
+<td>obligatoire</td>
+<td>image à exécuter, désignée par digest sauf si le réglage suivant vaut <code>1</code></td>
+</tr>
+<tr>
+<td><code>HUISCLOS_ALLOW_UNPINNED_IMAGE</code></td>
+<td>vide</td>
+<td><code>1</code> accepte une étiquette locale</td>
+</tr>
+<tr>
+<td><code>HUISCLOS_DOMAIN</code></td>
+<td>obligatoire</td>
+<td>nom public, lié à la base au premier démarrage</td>
+</tr>
+<tr>
+<td><code>HUISCLOS_INSTANCE</code></td>
+<td><code>huisclos</code></td>
+<td>nom du projet Compose</td>
+</tr>
+<tr>
+<td><code>HUISCLOS_UPSTREAM</code>, <code>HUISCLOS_PERMISSION</code></td>
+<td>vide</td>
+<td>application et permission des routes fournies ; définir les deux ou aucune</td>
+</tr>
+<tr>
+<td><code>HUISCLOS_ACME_EMAIL</code></td>
+<td>vide</td>
+<td>contact pour l’autorité de certification</td>
+</tr>
+<tr>
+<td><code>HUISCLOS_ACME_CHALLENGE</code></td>
+<td><code>tls-alpn</code></td>
+<td><code>tls-alpn</code> (port 443), <code>http</code> (port 80) ou <code>both</code></td>
+</tr>
+<tr>
+<td><code>HUISCLOS_TLS_ISSUER</code></td>
+<td><code>acme</code></td>
+<td><code>internal</code> utilise une autorité privée créée par Caddy</td>
+</tr>
+<tr>
+<td><code>HUISCLOS_PUBLISH_HTTP</code>, <code>HUISCLOS_PUBLISH_HTTPS</code></td>
+<td><code>80</code>, <code>443</code></td>
+<td>ports sur l’hôte, sous la forme <code>[ip:]port</code></td>
+</tr>
+<tr>
+<td><code>HUISCLOS_RP_DISPLAY_NAME</code></td>
+<td><code>huisclos</code></td>
+<td>nom transmis à l’appareil à la création d’une passkey</td>
+</tr>
+<tr>
+<td><code>HUISCLOS_ROUTES_DIR</code>, <code>HUISCLOS_SITES_DIR</code>, <code>HUISCLOS_WAF_DIR</code></td>
+<td><code>./routes</code>, <code>./sites</code>, <code>./waf</code></td>
+<td>répertoires montés dans la passerelle</td>
+</tr>
+<tr>
+<td><code>HUISCLOS_BRAND_DIR</code></td>
+<td>vide</td>
+<td>répertoire de votre logo et de vos couleurs (<code>brand.json</code>)</td>
+</tr>
+<tr>
+<td><code>HUISCLOS_TMP_SIZE</code></td>
+<td><code>64m</code></td>
+<td>mémoire d’inspection des corps, au moins deux fois la plus grande limite de route</td>
+</tr>
+<tr>
+<td><code>HUISCLOS_LOG_LEVEL</code></td>
+<td><code>INFO</code></td>
+<td><code>DEBUG</code>, <code>INFO</code>, <code>WARN</code> ou <code>ERROR</code></td>
+</tr>
+<tr>
+<td><code>HUISCLOS_DATA_VOLUME_NAME</code></td>
+<td><code>huisclos-data</code></td>
+<td>volume Docker contenant tout l’état ; en choisir un autre pour une seconde instance</td>
+</tr>
+<tr>
+<td><code>HUISCLOS_DATABASE</code></td>
+<td><code>/data/state/access.db</code></td>
+<td>base active, modifiée par <code>restore</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>.env.example</code> décrit les autres réglages.</p>
+<h3 id="où-tourne-lapplication">Où tourne l’application</h3>
+<div class="table" tabindex="0" role="region" aria-label="Tableau défilant"><table>
+<thead>
+<tr>
+<th>Emplacement</th>
+<th>Que faire</th>
+<th>Upstream</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>service <code>app</code> dans <code>compose.override.yaml</code></td>
+<td>rien de plus</td>
+<td><code>app:8080</code></td>
+</tr>
+<tr>
+<td>un autre projet Compose</td>
+<td>rejoindre son réseau, voir ci-dessous</td>
+<td><code>service:port</code></td>
+</tr>
+<tr>
+<td>l’hôte lui-même</td>
+<td>ajouter <code>extra_hosts: [&quot;host.docker.internal:host-gateway&quot;]</code> à <code>gateway</code> dans l’override</td>
+<td><code>host.docker.internal:3000</code></td>
+</tr>
+<tr>
+<td>une autre machine</td>
+<td>rien de plus</td>
+<td><code>192.168.1.20:8080</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre tabindex="0"><code class="language-yaml"># compose.override.yaml
+services:
+  gateway:
+    networks: [default, photos]
+networks:
+  photos:
+    external: true
+    name: photos_default
+</code></pre>
+<p>Ne publiez pas les ports de l’application elle-même. Huisclos ne protège que ce qui passe par lui.</p>
+<h3 id="certificats">Certificats</h3>
+<p>Avec les réglages par défaut, Caddy obtient et renouvelle un certificat Let’s Encrypt. Sur un réseau privé, définissez <code>HUISCLOS_TLS_ISSUER=internal</code> et installez le certificat racine sur chaque client, car les navigateurs refusent les passkeys sur une page dont ils n’acceptent pas le certificat :</p>
+<pre tabindex="0"><code class="language-sh">dc cp gateway:/data/caddy/pki/authorities/local/root.crt .
+</code></pre>
+<p>Le domaine doit rester un nom, pas une adresse IP.</p>
+<h3 id="derrière-un-autre-proxy">Derrière un autre proxy</h3>
+<p>Laissez si possible Huisclos recevoir directement le trafic. Sinon, définissez <code>HUISCLOS_TOPOLOGY</code> :</p>
+<div class="table" tabindex="0" role="region" aria-label="Tableau défilant"><table>
+<thead>
+<tr>
+<th>Valeur</th>
+<th>Usage</th>
+<th>À définir aussi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>direct</code></td>
+<td>défaut, Huisclos termine TLS</td>
+<td></td>
+</tr>
+<tr>
+<td><code>passthrough</code></td>
+<td>un relais TCP transmet TLS intact et envoie le PROXY protocol</td>
+<td><code>HUISCLOS_PROXY_PROTOCOL_ALLOW</code>, adresses du relais en CIDR</td>
+</tr>
+<tr>
+<td><code>edge</code></td>
+<td>un autre proxy termine TLS et transmet en HTTP vers le port 80</td>
+<td><code>HUISCLOS_TRUSTED_PROXIES</code>, adresses du proxy en CIDR</td>
+</tr>
+</tbody>
+</table></div>
+<p>Avec <code>edge</code>, les certificats clients demandent un second nom, relayé sans terminaison TLS et défini dans <code>HUISCLOS_MTLS_DOMAIN</code>.</p>
+<h2 id="personnes">Personnes</h2>
+<div class="table" tabindex="0" role="region" aria-label="Tableau défilant"><table>
+<thead>
+<tr>
+<th>Besoin</th>
+<th>Commande</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Inviter quelqu’un sur l’application par défaut</td>
+<td><code>./huisclos invite alice</code></td>
+</tr>
+<tr>
+<td>Inviter quelqu’un sur des applications choisies</td>
+<td><code>./huisclos invite alice --app wiki --app photos</code></td>
+</tr>
+<tr>
+<td>Envoyer un nouveau lien, qui annule le précédent</td>
+<td><code>./huisclos invite alice</code></td>
+</tr>
+<tr>
+<td>Lister les personnes, leur état et leurs droits</td>
+<td><code>./huisclos users</code></td>
+</tr>
+<tr>
+<td>Valider un administrateur enrôlé</td>
+<td><code>./huisclos activate NOM</code></td>
+</tr>
+<tr>
+<td>Retirer tout accès</td>
+<td><code>./huisclos disable alice --yes</code></td>
+</tr>
+<tr>
+<td>Reprendre un compte désactivé ou des passkeys perdues</td>
+<td><code>./huisclos reset alice --yes</code>, puis <code>invite</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Un lien d’invitation sert une seule fois et expire après 24 heures. Quiconque le détient peut s’enrôler : envoyez-le en privé.</p>
+<p>Les états d’un compte sont <code>PRE_AUTH</code> (invité), <code>PENDING_ACTIVATION</code> (administrateur en attente de validation), <code>ACTIVE</code> et <code>DISABLED</code>.</p>
+<p><strong>Appareil perdu.</strong> Une personne qui possède encore une autre passkey se connecte, retire la passkey perdue dans <code>/_huisclos/account</code> et déconnecte ses autres appareils. Sinon, confirmez son identité par un autre canal que la demande elle-même, puis lancez <code>reset</code> et <code>invite</code>. <code>reset</code> révoque les passkeys, sessions, jetons, certificats et webhooks, et conserve les droits sur les applications.</p>
+<p>Être administrateur n’ouvre pas de page web d’administration : il n’y en a pas. Les personnes et les applications se gèrent depuis le serveur.</p>
+<h2 id="applications-et-permissions">Applications et permissions</h2>
+<p>Une permission est un triplet exact : application, action, ressource. Il n’y a pas de joker. La ressource est une étiquette, pas un filtre de chemin : c’est la route qui décide des chemins couverts.</p>
+<pre tabindex="0"><code class="language-sh">./huisclos app add wiki             # crée la permission « wiki access / »
+./huisclos grant alice wiki
+./huisclos revoke alice wiki
+./huisclos apps
+</code></pre>
+<p>Pour servir plusieurs applications, donnez à chacune un chemin dans <code>routes/site.caddy</code> :</p>
+<pre tabindex="0"><code class="language-caddyfile">@wiki path /wiki /wiki/*
+route @wiki {
+	import waf 1048576
+	access_guard {
+		permission wiki access /
+	}
+	reverse_proxy wiki:3000
+}
+
+# Tout le reste
+route {
+	import waf 65536
+	access_guard {
+		permission app access /
+		public_paths /healthz
+		accept_tokens
+		accept_client_certs
+	}
+	reverse_proxy app:8080
+}
+</code></pre>
+<ul>
+<li>N’utilisez que des blocs <code>route</code>. Ils sont évalués dans l’ordre d’écriture.</li>
+<li>Commencez chacun par <code>import waf LIMITE</code>, la taille maximale d’un corps en octets, suivi de <code>access_guard</code>.</li>
+<li>Les chemins sous <code>/_huisclos/</code> sont réservés. Une requête sans route correspondante est refusée.</li>
+<li>Le chemin est transmis tel quel : l’application doit accepter un sous-chemin comme <code>/wiki/</code>. Celle qui ne le peut pas prend la dernière route.</li>
+</ul>
+<div class="table" tabindex="0" role="region" aria-label="Tableau défilant"><table>
+<thead>
+<tr>
+<th>Option de <code>access_guard</code></th>
+<th>Effet</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>permission APP ACTION RESSOURCE</code></td>
+<td>droit exigé ; sans lui, toute la route est refusée</td>
+</tr>
+<tr>
+<td><code>public_paths /chemin …</code></td>
+<td>chemins exacts ouverts à tous, en GET et HEAD seulement</td>
+</tr>
+<tr>
+<td><code>accept_tokens</code></td>
+<td>accepte aussi les jetons</td>
+</tr>
+<tr>
+<td><code>accept_client_certs</code></td>
+<td>accepte aussi les certificats clients</td>
+</tr>
+<tr>
+<td><code>accept_webhooks</code></td>
+<td>accepte aussi les webhooks déclarés</td>
+</tr>
+</tbody>
+</table></div>
+<p>L’application reçoit <code>X-Huisclos-Username</code>, <code>X-Huisclos-User-Id</code>, <code>X-Huisclos-Auth-Method</code> (<code>session</code>, <code>token</code>, <code>mtls</code> ou <code>webhook</code>) et, pour les machines, <code>X-Huisclos-Credential-Id</code>. Les copies envoyées par le client sont supprimées, comme les en-têtes d’identité courants tels que <code>Remote-User</code>. L’application ne voit jamais les cookies ni le jeton de Huisclos. Ses propres cookies et l’en-tête <code>Authorization</code> lui sont transmis.</p>
+<h3 id="règles-du-pare-feu">Règles du pare-feu</h3>
+<p>Par défaut, les règles n’autorisent que GET, HEAD, POST et OPTIONS. Une application ou une API qui utilise PUT, PATCH ou DELETE demande ces lignes dans <code>waf/local.conf</code>, qui s’applique à toutes les routes :</p>
+<pre tabindex="0"><code>SecRuleRemoveById 911100
+SecRule REQUEST_METHOD &quot;!@within GET HEAD POST OPTIONS PUT PATCH DELETE&quot; &quot;id:100100,phase:1,deny,status:403,nolog&quot;
+</code></pre>
+<p>Pour savoir quelle règle a bloqué une requête, ajoutez ces lignes le temps de l’essai, redémarrez et lisez <code>./huisclos logs</code>. Le journal peut contenir des extraits de données envoyées.</p>
+<pre tabindex="0"><code>SecAuditEngine RelevantOnly
+SecAuditLogRelevantStatus &quot;^403$&quot;
+SecAuditLogParts AHZ
+SecAuditLogFormat JSON
+SecAuditLog /dev/stdout
+</code></pre>
+<h2 id="accès-machines">Accès machines</h2>
+<p>Un accès machine appartient à une personne et ne peut jamais faire plus qu’elle au moment de la requête. Créez-le dans <code>/_huisclos/account</code>, avec l’application, l’action et la ressource de la route, par exemple <code>app</code>, <code>access</code>, <code>/</code>. La route doit accepter ce type d’accès. Utilisez un compte séparé pour un service qui doit survivre au départ d’une personne.</p>
+<p><strong>Jeton.</strong> Valable 90 jours par défaut, 365 au plus. Il n’est affiché qu’une fois.</p>
+<pre tabindex="0"><code class="language-sh">curl -H &quot;Huisclos-Token: $TOKEN&quot; https://auth.example.net/api/status
+</code></pre>
+<p><strong>Certificat client.</strong> Valable 90 jours par défaut, 397 au plus. Générez la clé sur le client, collez <code>client.csr</code> dans la page de compte et enregistrez le certificat et la chaîne obtenus dans <code>client.pem</code>.</p>
+<pre tabindex="0"><code class="language-sh">openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -keyout client.key -out client.csr -subj /CN=client
+curl --cert client.pem --key client.key https://auth.example.net/api/status
+</code></pre>
+<p><strong>Webhook.</strong> Choisissez GitLab (secret dans <code>X-Gitlab-Token</code>) ou GitHub (signature HMAC dans <code>X-Hub-Signature-256</code>), la méthode et le chemin exact, puis copiez le secret chez l’émetteur. Le corps est limité à 1 Mio et à la limite de la route. Déclarez l’application avec <code>./huisclos app add ci</code>, accordez-la au propriétaire du webhook, et ajoutez une route avant la dernière :</p>
+<pre tabindex="0"><code class="language-caddyfile">@hooks path /hooks/deploy
+route @hooks {
+	import waf 1048576
+	access_guard {
+		permission ci access /
+		accept_webhooks
+	}
+	reverse_proxy ci:8080
+}
+</code></pre>
+<p>Un webhook valide peut être rejoué. L’application doit supporter de recevoir deux fois le même envoi.</p>
+<p><strong>Depuis le serveur.</strong> <code>accessctl</code>, accessible par <code>./huisclos ctl</code>, peut lister, créer et révoquer les accès machines de n’importe qui. <code>./huisclos ctl users list</code> donne les identifiants.</p>
+<pre tabindex="0"><code class="language-sh">echo '[{&quot;service&quot;:&quot;app&quot;,&quot;action&quot;:&quot;access&quot;,&quot;resource&quot;:&quot;/&quot;}]' |
+  ./huisclos ctl users create-token --id USER_ID --name ci --audience app --scope - --ttl 720h
+./huisclos ctl users tokens --id USER_ID
+./huisclos ctl users revoke-token --id USER_ID --token TOKEN_ID
+</code></pre>
+<h2 id="sauvegarder-mettre-à-jour-restaurer">Sauvegarder, mettre à jour, restaurer</h2>
+<h3 id="sauvegarder">Sauvegarder</h3>
+<pre tabindex="0"><code class="language-sh">./huisclos backup /srv/backups/huisclos
+./huisclos check-backup /srv/backups/huisclos
+</code></pre>
+<p>L’archive contient la base, la clé des webhooks et les autorités privées de Caddy. <strong>Traitez-la comme un secret</strong> : chiffrez-la et gardez une copie sur une autre machine. Elle ne contient ni <code>huisclos.env</code>, ni <code>compose.override.yaml</code>, ni <code>routes/</code>, ni <code>waf/</code> : sauvegardez-les aussi.</p>
+<p><code>check-backup</code> échoue si la dernière archive est illisible, ne correspond pas à l’instance ou a plus de 26 heures. Il ne remplace pas un essai de restauration. Pour une sauvegarde quotidienne avec cron :</p>
+<pre tabindex="0"><code class="language-cron">15 3 * * * cd /srv/huisclos &amp;&amp; ./huisclos backup /srv/backups/huisclos &gt;/dev/null
+</code></pre>
+<p>Chaque sauvegarde laisse aussi une copie dans le volume de données. Sans <code>--apply</code>, cette commande montre seulement ce qu’elle supprimerait :</p>
+<pre tabindex="0"><code class="language-sh">./huisclos ctl backups prune --keep 7 --older-than-days 30 --apply
+</code></pre>
+<h3 id="mettre-à-jour">Mettre à jour</h3>
+<p><code>./huisclos update</code> n’accepte qu’une image publiée dans un registre avec un digest, ce qui n’existe pas encore. Avec une image locale, construisez et étiquetez la nouvelle version comme dans <a href="#construire-limage">Construire l’image</a>, puis suivez ces étapes depuis le répertoire de l’instance, avec la fonction <code>dc</code> définie dans <a href="#configurer">Configurer</a> :</p>
+<pre tabindex="0"><code class="language-sh">./huisclos backup /srv/backups/huisclos
+# Copier ici les nouveaux deploy/huisclos, deploy/compose.yaml et deploy/caddy/.
+# Mettre la nouvelle étiquette dans HUISCLOS_IMAGE (huisclos.env).
+dc stop gateway
+dc run --rm control db migrate --db /data/state/access.db
+./huisclos restart
+./huisclos status
+</code></pre>
+<p>Utilisez la valeur de <code>HUISCLOS_DATABASE</code> à la place de <code>/data/state/access.db</code> si ce réglage est présent. Vérifiez qu’une connexion autorisée fonctionne et qu’un visiteur inconnu est refusé.</p>
+<h3 id="restaurer-ou-revenir-en-arrière">Restaurer ou revenir en arrière</h3>
+<p>Si la nouvelle version échoue avant <code>db migrate</code>, remettez l’ancienne étiquette et les anciens fichiers, puis lancez <code>./huisclos restart</code>. Après une migration qui a changé le schéma, l’ancienne image refuse la base. Remettez l’ancienne étiquette et les anciens fichiers, puis restaurez la sauvegarde :</p>
+<pre tabindex="0"><code class="language-sh">./huisclos restore /srv/backups/huisclos/ARCHIVE.tar.gz --yes
+</code></pre>
+<p>L’archive est restaurée dans un fichier neuf, et la base actuelle reste en place. <strong>Tous les comptes sont désactivés</strong>, pour qu’un accès retiré depuis la sauvegarde ne revienne pas. Vérifiez les droits de chacun avec <code>./huisclos users</code>, puis lancez <code>reset</code> et <code>invite</code> pour les personnes à reprendre, et <code>activate</code> pour les administrateurs. <code>--reinvite</code> le fait pour tout le monde et affiche les liens.</p>
+<p>Pour changer de serveur, construisez-y la même version, copiez la configuration et l’archive, puis lancez <code>restore</code> au lieu de <code>init</code>. Le domaine doit rester le même.</p>
+<h2 id="modèle-de-sécurité">Modèle de sécurité</h2>
+<p><strong>Ce qui est vérifié.</strong> Chaque requête protégée est contrôlée dans SQLite : accès valide, compte actif, permission actuelle. Si l’état est illisible, la requête est refusée. Les connexions ouvertes sont revérifiées environ une seconde après un changement, et toutes les 30 secondes pour les expirations.</p>
+<p><strong>Sessions.</strong> Une session dure 30 jours au plus et se termine après 7 jours sans usage. Le cookie est <code>Secure</code>, <code>HttpOnly</code>, <code>SameSite=Strict</code> et limité à l’hôte exact. Ajouter une passkey ou un accès machine exige une vérification par passkey de moins de 5 minutes.</p>
+<p><strong>Secrets.</strong> Les secrets d’invitation, jetons de session, jetons machines et secrets GitLab sont conservés sous forme d’empreintes SHA-256 de valeurs aléatoires de 256 bits. Les secrets GitHub sont chiffrés avec une clé gardée hors de la base.</p>
+<p><strong>Administration.</strong> Il n’y a pas d’interface d’administration sur le réseau. Les commandes passent par un socket Unix dans le conteneur de la passerelle, et les changements sont journalisés (<code>./huisclos ctl audit list</code>). Quiconque est root ou peut utiliser Docker sur le serveur contrôle donc l’instance.</p>
+<p><strong>Ce que vous devez garantir.</strong> Les applications ne doivent être joignables que par la passerelle : la confiance dans les en-têtes d’identité en dépend. Huisclos ne gère pas les droits internes d’une application, et le pare-feu ne rend pas sûre une application vulnérable.</p>
+<h2 id="limites">Limites</h2>
+<ul>
+<li>Aucune revue de sécurité indépendante. Peu d’appareils réels ont été essayés, et l’accessibilité n’a été testée qu’automatiquement.</li>
+<li>Un processus, une base SQLite, un serveur. Ne partagez pas la base entre plusieurs instances.</li>
+<li>Un domaine par instance. Une session ne vaut pas pour un autre nom d’hôte.</li>
+<li>Les chemins ne peuvent contenir que des lettres sans accent, des chiffres et <code>-</code>, <code>_</code>, <code>.</code>, <code>~</code>, <code>/</code>. Tout le reste, comme <code>%20</code>, <code>@</code>, <code>:</code>, <code>+</code> ou une double barre, reçoit une erreur 400, même pour une personne connectée. Les applications qui placent des noms de fichiers ou ces caractères dans leurs chemins ne fonctionneront pas. Les paramètres de requête ne sont pas concernés.</li>
+<li>Après la connexion, le navigateur va toujours à <code>/</code>, pas à la page demandée au départ. Un lien suivi depuis un autre site peut afficher la page de connexion même pendant une session valide.</li>
+<li>La durée des sessions n’est pas réglable.</li>
+<li>HTTP/3 est désactivé. Le pare-feu n’inspecte ni les corps de réponse ni les messages d’un WebSocket ouvert.</li>
+<li>Le pare-feu refuse les requêtes envoyées avec <code>Expect: 100-continue</code>, que curl peut ajouter aux gros envois en HTTP/1.1.</li>
+<li>Retirer un accès n’annule pas une requête déjà acceptée.</li>
+<li>Huisclos peut refuser une passkey synchronisée, mais pas la supprimer du compte Apple ou Google qui la conserve.</li>
+<li>La clé des webhooks ne peut pas être renouvelée sans recréer les webhooks GitHub.</li>
+</ul>
+<h2 id="dépannage">Dépannage</h2>
+<p>Commencez par <code>./huisclos status</code> et <code>./huisclos logs</code>. Par défaut, les journaux ne contiennent ni les requêtes ni les décisions du pare-feu.</p>
+<div class="table" tabindex="0" role="region" aria-label="Tableau défilant"><table>
+<thead>
+<tr>
+<th>Symptôme</th>
+<th>Cause probable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Le navigateur signale une erreur de certificat après <code>init</code></td>
+<td>Le certificat n’est pas prêt. <code>init</code> ne le vérifie pas. Contrôlez le DNS et le port 443, puis lisez les journaux.</td>
+</tr>
+<tr>
+<td><code>400 invalid request path</code></td>
+<td>Caractère non accepté dans les chemins, voir <a href="#limites">Limites</a>.</td>
+</tr>
+<tr>
+<td><code>401 authentication required</code></td>
+<td>Pas de session, pas de route correspondante, ou route sans ce type d’accès.</td>
+</tr>
+<tr>
+<td><code>403 access denied</code></td>
+<td>L’appelant est connu mais n’a pas la permission. Comparez <code>./huisclos users</code> et la route.</td>
+</tr>
+<tr>
+<td><code>403</code> avec une page vide</td>
+<td>Bloqué par le pare-feu, voir <a href="#r%C3%A8gles-du-pare-feu">Règles du pare-feu</a>.</td>
+</tr>
+<tr>
+<td><code>413</code></td>
+<td>Corps plus grand que la limite <code>import waf</code> de la route.</td>
+</tr>
+<tr>
+<td><code>429</code> sur la page de connexion</td>
+<td>Plus de 60 tentatives par minute depuis une même adresse.</td>
+</tr>
+<tr>
+<td><code>502</code></td>
+<td>La passerelle ne joint pas l’application : upstream, réseau ou port incorrect.</td>
+</tr>
+<tr>
+<td><code>503 access service unavailable</code></td>
+<td>La base n’a pas pu être lue. Lisez les journaux.</td>
+</tr>
+<tr>
+<td>La passerelle ne démarre plus après un changement de domaine</td>
+<td>Le domaine est lié à la base. Remettez l’ancien, ou créez une nouvelle instance.</td>
+</tr>
+<tr>
+<td>La passerelle ne démarre plus après un changement d’image</td>
+<td>Schéma non migré, ou plus récent que l’image, voir <a href="#mettre-%C3%A0-jour">Mettre à jour</a>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Pour toute autre question, ouvrez une <a href="https://github.com/iNem0o/huisclos/issues/new/choose">issue</a> sans secret ni journal brut. Les vulnérabilités suivent <a href="https://github.com/iNem0o/huisclos/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+
+</article>
+</div>
+</main>
+<footer>
+  <div class="wrap">
+    <img src="./brand/huisclos-horizontal-dark.svg" alt="" width="130" height="30">
+    <p><a href="https://github.com/iNem0o/huisclos">GitHub</a><a href="https://github.com/iNem0o/huisclos/blob/main/SECURITY.md">Sécurité</a><a href="https://github.com/iNem0o/huisclos/blob/main/LICENSE">Licence</a><a href="./brand/NOTICE.txt">Crédits</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,98 @@
+{
+  "retrieved_on": "2026-11-22",
+  "fonts": [
+    {
+      "file": "SpaceGrotesk-Variable.ttf",
+      "source": "https://api.github.com/repos/google/fonts/git/blobs/a1b2e6c26093066510a31147e7aec9abdc8d6c5e",
+      "repository_path": "ofl/spacegrotesk/SpaceGrotesk[wght].ttf",
+      "git_blob_sha": "a1b2e6c26093066510a31147e7aec9abdc8d6c5e",
+      "sha256": "acad6de1fc93436f5c0f1f4137751ef04f1aea3063e7036535970ffcfbd79f72",
+      "license": "SIL Open Font License 1.1",
+      "axes": {
+        "wght": [
+          300.0,
+          300.0,
+          700.0
+        ]
+      },
+      "woff2": {
+        "file": "SpaceGrotesk-Variable.woff2",
+        "sha256": "e465504344b4d365d23a893e34cdd8331b48924d41f5d4d04f34621bc851fbdd"
+      }
+    },
+    {
+      "file": "IBMPlexSans-Variable.ttf",
+      "source": "https://api.github.com/repos/google/fonts/git/blobs/30f837e8b02e8ecddce6cbebc425b1f422392515",
+      "repository_path": "ofl/ibmplexsans/IBMPlexSans[wdth,wght].ttf",
+      "git_blob_sha": "30f837e8b02e8ecddce6cbebc425b1f422392515",
+      "sha256": "3b031aa4216174205bd8471f88a49b91f093169e9e87bd5262242bc5967fe2e3",
+      "license": "SIL Open Font License 1.1",
+      "axes": {
+        "wght": [
+          100.0,
+          400.0,
+          700.0
+        ],
+        "wdth": [
+          75.0,
+          100.0,
+          100.0
+        ]
+      },
+      "woff2": {
+        "file": "IBMPlexSans-Variable.woff2",
+        "sha256": "8a239fba84d03dd438026897566c3810313a72b5d198f2f297837b71d0038744"
+      }
+    },
+    {
+      "file": "IBMPlexMono-Regular.ttf",
+      "source": "https://api.github.com/repos/google/fonts/git/blobs/0c9770d5183ba60dc4350d3e011b782a320761ae",
+      "repository_path": "ofl/ibmplexmono/IBMPlexMono-Regular.ttf",
+      "git_blob_sha": "0c9770d5183ba60dc4350d3e011b782a320761ae",
+      "sha256": "6a3412f058c7d8dfd9170c41e85ade48e5156ecb89356110ca57a0a27734af46",
+      "license": "SIL Open Font License 1.1",
+      "axes": {},
+      "woff2": {
+        "file": "IBMPlexMono-Regular.woff2",
+        "sha256": "a90bf258c3b5b91ee035b282376af657729744b1ae5e7140bfdf1998c804b7fc"
+      }
+    },
+    {
+      "file": "IBMPlexMono-Medium.ttf",
+      "source": "https://api.github.com/repos/google/fonts/git/blobs/33c546f68b6007a45a3f10e845523abb2db25399",
+      "repository_path": "ofl/ibmplexmono/IBMPlexMono-Medium.ttf",
+      "git_blob_sha": "33c546f68b6007a45a3f10e845523abb2db25399",
+      "sha256": "a9b4c49bb299e05b5f6c481e7fb5e78943d2793249a0c8874ab574a2d1ea6755",
+      "license": "SIL Open Font License 1.1",
+      "axes": {},
+      "woff2": {
+        "file": "IBMPlexMono-Medium.woff2",
+        "sha256": "99908d7be2bb6f862cfc2ace75b15f96f418accdfc1d9c5fe8438763261cf541"
+      }
+    },
+    {
+      "file": "LICENSE-SpaceGrotesk.txt",
+      "source": "https://api.github.com/repos/google/fonts/git/blobs/cb512b9af44ff61e75e1aad387b7424cdfab36a3",
+      "repository_path": "ofl/spacegrotesk/OFL.txt",
+      "git_blob_sha": "cb512b9af44ff61e75e1aad387b7424cdfab36a3",
+      "sha256": "564ce565c371c5e5bbf286006565a7c9aa55a9f56e7ca58d56e05d649dd61a72",
+      "license": "SIL Open Font License 1.1"
+    },
+    {
+      "file": "LICENSE-IBMPlexSans.txt",
+      "source": "https://api.github.com/repos/google/fonts/git/blobs/c35c4c618fab33da8695177b3a6cefe0810b7b28",
+      "repository_path": "ofl/ibmplexsans/OFL.txt",
+      "git_blob_sha": "c35c4c618fab33da8695177b3a6cefe0810b7b28",
+      "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
+      "license": "SIL Open Font License 1.1"
+    },
+    {
+      "file": "LICENSE-IBMPlexMono.txt",
+      "source": "https://api.github.com/repos/google/fonts/git/blobs/c35c4c618fab33da8695177b3a6cefe0810b7b28",
+      "repository_path": "ofl/ibmplexmono/OFL.txt",
+      "git_blob_sha": "c35c4c618fab33da8695177b3a6cefe0810b7b28",
+      "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
+      "license": "SIL Open Font License 1.1"
+    }
+  ]
+}

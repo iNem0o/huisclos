@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Huisclos is an open-source gateway you host on your own server. It decides who can reach each of your applications, person or machine.">
+  <title>Huisclos, access gateway for self-hosted web applications</title>
+  <link rel="icon" type="image/svg+xml" href="../brand/favicon.svg">
+  <link rel="stylesheet" href="../brand/fonts/fonts.css">
+  <link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+  <div class="wrap bar">
+    <a class="logo" href="index.html"><img src="../brand/huisclos-horizontal-light.svg" alt="Huisclos" width="156" height="36"></a>
+    <nav aria-label="Main navigation"><a href="index.html" aria-current="page">Overview</a><a href="guide.html">Guide</a></nav>
+    <a class="switch" href="../index.html" hreflang="fr" lang="fr">Français</a>
+  </div>
+</header>
+<main id="content" tabindex="-1">
+<section class="hero"><div class="wrap"><div><h1>One way in to your web applications</h1>
+<p>Huisclos is an open-source gateway you host on your own server. It decides who can reach each of your applications, person or machine.</p>
+<p class="actions"><a href="guide.html">Read the guide</a><a href="https://github.com/iNem0o/huisclos">View on GitHub</a></p></div></div></section>
+<div class="wrap page">
+<aside><p>On this page</p><nav aria-label="On this page"><a href="#status">Status</a><a href="#how-it-works">How it works</a><a href="#features">Features</a><a href="#quick-start">Quick start</a><a href="#building-and-testing">Building and testing</a><a href="#licence">Licence</a></nav></aside>
+<article>
+<details><summary>On this page</summary><nav aria-label="On this page"><a href="#status">Status</a><a href="#how-it-works">How it works</a><a href="#features">Features</a><a href="#quick-start">Quick start</a><a href="#building-and-testing">Building and testing</a><a href="#licence">Licence</a></nav></details>
+<p>It is a <a href="https://caddyserver.com">Caddy</a> build with access control included. Huisclos sits in front of private web applications and lets a request through only if the caller is known and has the right for that route. People sign in with passkeys. Scripts and services use tokens, client certificates or signed webhooks. State is kept in SQLite, and the <a href="https://coraza.io">Coraza</a> web application firewall inspects requests with the OWASP Core Rule Set.</p>
+<p>It is meant for someone who hosts a few applications on one Linux server and wants a single sign-in in front of them without running a separate identity provider. It is not an SSO or OIDC server.</p>
+<h2 id="status">Status</h2>
+<p>This is a young personal project, before its first release.</p>
+<ul>
+<li>No signed release or public image exists yet. Installing means building the image from source.</li>
+<li>No independent security review has been done. Use it for trials, not as the only protection of sensitive data.</li>
+<li>It runs as a single instance on linux/amd64, without high availability.</li>
+<li>The sign-in pages and the <code>huisclos</code> command are in French only.</li>
+</ul>
+<p>Read the <a href="guide.html#limitations">limitations</a> before you expose anything.</p>
+<h2 id="how-it-works">How it works</h2>
+<pre tabindex="0"><code class="language-text">   browser · script · webhook sender
+                │ HTTPS
+                ▼
+┌─ Huisclos, one Caddy process ───────────────────────────┐
+│ 1. TLS           certificate obtained through ACME      │
+│ 2. Coraza        filters known attacks, limits bodies   │
+│ 3. access_guard  who is calling? is the right granted?  │◄──► SQLite
+│ 4. reverse_proxy adds the X-Huisclos-* identity headers │
+└───────────────┬─────────────────────────────────────────┘
+                │ private network
+                ▼
+         your application
+</code></pre>
+<p>Each route in the Caddyfile names one permission, such as <code>wiki access /</code>. <code>access_guard</code> identifies the caller, then checks that permission in SQLite on every request. Anything without a matching route or a valid identity is refused. The application can read the user name from the headers, or keep its own login.</p>
+<h2 id="features">Features</h2>
+<ul>
+<li>Passkey sign-in with user verification, no passwords. Single-use invitation links, valid for 24 hours.</li>
+<li>One permission per application, granted or withdrawn from the command line.</li>
+<li>Tokens, client certificates (mTLS) and GitLab or GitHub webhooks, limited to the rights of their owner.</li>
+<li>An account page where each person manages passkeys, sessions and machine credentials.</li>
+<li>Open WebSocket and streaming connections closed shortly after access is withdrawn.</li>
+<li>One command to install, invite, back up and restore.</li>
+</ul>
+<h2 id="quick-start">Quick start</h2>
+<p>You need a linux/amd64 server with Docker, Compose v2, Python 3.9 or later, Git and Make, and a domain name pointing to it with ports 80 and 443 open.</p>
+<pre tabindex="0"><code class="language-sh">git clone https://github.com/iNem0o/huisclos.git
+cd huisclos
+make image                          # builds huisclos:local
+cp -r deploy ../huisclos-instance
+cd ../huisclos-instance
+cp huisclos.env.example huisclos.env
+cp compose.override.example.yaml compose.override.yaml   # small test application
+</code></pre>
+<p>In <code>huisclos.env</code>, set these values (the second line has to be added):</p>
+<pre tabindex="0"><code class="language-sh">HUISCLOS_IMAGE=huisclos:local
+HUISCLOS_ALLOW_UNPINNED_IMAGE=1
+HUISCLOS_DOMAIN=auth.example.net
+HUISCLOS_ACME_EMAIL=you@example.net
+</code></pre>
+<p>Then start the gateway, open the printed link on the device that will hold your passkey, and activate the account:</p>
+<pre tabindex="0"><code class="language-sh">./huisclos init --no-pull
+./huisclos activate admin
+</code></pre>
+<p>Your domain now asks for the passkey before showing the test application. The <a href="guide.html">guide</a> covers your own applications, other people, machine credentials, backups and updates.</p>
+<h2 id="building-and-testing">Building and testing</h2>
+<p>The exact Go version is in <code>go.mod</code>. Versions of Caddy, Coraza, the rule set and the build images are in <code>versions.json</code>.</p>
+<pre tabindex="0"><code class="language-sh">make verify     # go mod verify, go vet, go test
+make build      # dist/caddy and dist/accessctl
+</code></pre>
+<h2 id="licence">Licence</h2>
+<p><a href="https://github.com/iNem0o/huisclos/blob/main/LICENSE">Apache-2.0</a>. See also <a href="https://github.com/iNem0o/huisclos/blob/main/NOTICE">NOTICE</a> and the <a href="https://github.com/iNem0o/huisclos/blob/main/third-party/index.json">licences of the Go dependencies</a>.</p>
+
+</article>
+</div>
+</main>
+<footer>
+  <div class="wrap">
+    <img src="../brand/huisclos-horizontal-dark.svg" alt="" width="130" height="30">
+    <p><a href="https://github.com/iNem0o/huisclos">GitHub</a><a href="https://github.com/iNem0o/huisclos/blob/main/SECURITY.md">Security</a><a href="https://github.com/iNem0o/huisclos/blob/main/LICENSE">License</a><a href="../brand/NOTICE.txt">Credits</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,93 @@
+/* Huisclos palette and typography */
+:root {
+  --obsidian: #0b1015;
+  --graphite: #202a31;
+  --chalk: #edebe4;
+  --brass: #c39a60;
+  --paper: #f7f6f1;
+  --ink: #172027;
+  --muted: #51616c;
+  --line: #cecfc9;
+  --accent: #715122;
+  --heading: "Space Grotesk", "IBM Plex Sans", sans-serif;
+  --mono: "IBM Plex Mono", monospace;
+  font: 100%/1.6 "IBM Plex Sans", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, ul, ol, p, pre { margin: 0 }
+h1, h2, h3 { font: 600 1.25rem/1.15 var(--heading); letter-spacing: -.03em; text-wrap: balance }
+h1 { font-size: clamp(2.25rem, 3.8vw, 3.4rem) }
+h2 { font-size: clamp(1.6rem, 2.4vw, 2rem) }
+a { color: var(--accent); text-underline-offset: .21em; text-decoration-thickness: .075em }
+a:hover { text-decoration-thickness: .14em }
+:focus-visible { outline: 3px solid var(--brass); outline-offset: .22rem }
+:target { scroll-margin-block: 1.25rem }
+::selection { background: var(--brass); color: var(--obsidian) }
+.wrap { width: min(91%, 75rem); margin-inline: auto }
+.skip { position: absolute; top: -20rem; left: 1rem; padding: 1rem; background: white; z-index: 1 }
+.skip:focus { top: 1rem }
+
+header, .hero { background: var(--obsidian); color: var(--chalk) }
+header { border-bottom: 1px solid #29343b }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem clamp(1rem, 3vw, 2.2rem); padding-block: 1rem }
+.bar nav { display: flex; gap: clamp(1rem, 3vw, 2.2rem); margin-left: auto }
+.bar a { color: inherit; text-decoration: none; font-weight: 500; padding-block: .45rem }
+.bar a:hover, .bar [aria-current] { text-decoration: underline }
+.bar img { display: block }
+.bar .switch { color: var(--brass); border-left: 1px solid #56616a; padding-left: 1.5rem }
+
+.hero .wrap { background: linear-gradient(to right, var(--obsidian) 58%, transparent 62%), url(brand/threshold-clean.svg) right -5rem bottom / 85% auto no-repeat }
+.hero .wrap > div { width: 58%; padding-block: clamp(3rem, 6vw, 5.5rem) }
+.hero h1 { font-size: clamp(2.3rem, 4.8vw, 4.4rem); line-height: 1.04; letter-spacing: -.05em }
+.hero p { color: #c6cfd4; font-size: clamp(1.1rem, 1.55vw, 1.3rem); margin-top: 1.5rem }
+.hero .actions { display: flex; flex-wrap: wrap; gap: .75rem; font-size: 1rem; margin-top: 2rem }
+.actions a { padding: .8rem 1.35rem; color: var(--chalk); border: 1px solid #71838f; border-radius: .32rem; text-decoration: none; font-weight: 600 }
+.actions a:first-child { color: var(--obsidian); background: var(--brass); border-color: var(--brass) }
+.actions a:hover { border-color: var(--chalk) }
+
+.page { display: grid; grid-template-columns: 14rem minmax(0, 48rem); gap: 4.5rem; padding-block: 3rem 5rem }
+aside { font-size: .96rem; position: sticky; top: 2rem; align-self: start }
+aside p { font-weight: 600; margin-bottom: .5rem }
+aside a, details a { display: block; color: var(--muted); text-decoration: none; padding-block: .32rem; line-height: 1.4 }
+aside a:hover, details a:hover { text-decoration: underline }
+details { display: none; border-block: 1px solid var(--line); margin-bottom: 1.5rem }
+summary { cursor: pointer; font-weight: 500; padding-block: .6rem }
+details nav { padding-bottom: 1rem }
+article { font-size: 1.06rem }
+article > * + * { margin-top: 1.1rem }
+article > h2 { margin-top: 3rem }
+article > h3 { margin-top: 2rem }
+article > details + * { margin-top: 0 }
+ul, ol { padding-left: 1.3rem }
+li + li { margin-top: .5rem }
+li::marker { color: var(--accent) }
+code { font: .9em/1.5 var(--mono); background: var(--chalk); padding-inline: .15em }
+pre { background: var(--obsidian); color: var(--chalk); border-radius: .4rem; padding: 1.1rem 1.25rem; overflow-x: auto; overflow-wrap: normal }
+pre code { background: none; padding: 0; font-size: .88rem }
+.table { overflow-x: auto; border: 1px solid var(--line); background: white }
+table { width: 100%; min-width: 34rem; border-collapse: collapse; text-align: left; font-size: .97rem; line-height: 1.5; overflow-wrap: break-word }
+th, td { padding: .7rem .75rem; vertical-align: top }
+th { background: var(--graphite); color: var(--chalk); font-weight: 500 }
+th code { background: none }
+tr + tr { border-top: 1px solid var(--line) }
+
+footer { background: var(--chalk); border-top: 1px solid var(--line) }
+footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-block: 2rem }
+footer p { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem }
+footer a { color: inherit }
+
+@media (max-width: 60rem) {
+  .page { display: block; max-width: 48rem; padding-top: 1.5rem }
+  aside { display: none }
+  details { display: block }
+  .hero .wrap { background: none }
+  .hero .wrap > div { width: 100% }
+}
+@media (max-width: 32rem) {
+  .bar { justify-content: space-between }
+  .bar nav { order: 1; width: 100%; margin: 0 }
+  .actions a { width: 100%; text-align: center }
+}

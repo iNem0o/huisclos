@@ -1,0 +1,20 @@
+Huisclos visual identity
+
+The Huisclos mark, logo and threshold illustration were
+created for this project. The visual identity does not establish a separate
+trademark policy. The site uses the following local font files under the
+SIL Open Font License 1.1.
+
+Space Grotesk    fonts/LICENSE-SpaceGrotesk.txt
+IBM Plex Sans    fonts/LICENSE-IBMPlexSans.txt
+IBM Plex Mono    fonts/LICENSE-IBMPlexMono.txt
+
+The site distributes WOFF2 conversions of the original TTF files. The
+upstream paths, Git blob identifiers and checksums for both formats are in
+fonts/SOURCES.json.
+
+https://github.com/floriankarsten/space-grotesk
+https://github.com/IBM/plex
+https://github.com/google/fonts/tree/main/ofl/spacegrotesk
+https://github.com/google/fonts/tree/main/ofl/ibmplexsans
+https://github.com/google/fonts/tree/main/ofl/ibmplexmono
